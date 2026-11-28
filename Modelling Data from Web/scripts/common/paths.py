@@ -94,6 +94,7 @@ NFIP_POLICIES_PARQUET_FULL = FEMA_RAW_DIR / "nfip_policies_full" / "NfipPolicies
 NFIP_POLICIES_MD_PARQUET = BENEFIT_DIR / "nfip_policies_miami_dade.parquet"   # censusGeoid 12086 only
 EAD_BUILDINGS_PARQUET = BENEFIT_DIR / "ead_buildings.parquet"      # Stage 2 output
 GROUND_3DEP_PARQUET = BENEFIT_DIR / "ground_3dep.parquet"          # prompt 28 Part 2 (D-166)
+SHORE_GROUND_PARQUET = BENEFIT_DIR / "shore_ground_3dep.parquet"   # ground along the coastal shoreline, wall base (D-222)
 PA_FEATURES_PARQUET = BENEFIT_DIR / "pa_features.parquet"          # house features, no personal fields (D-169)
 SDF_SALES_PARQUET = BENEFIT_DIR / "sdf_sales.parquet"              # DOR sales file, non-personal fields (D-176)
 MODULE_D_SALES_PARQUET = BENEFIT_DIR / "module_d_sales.parquet"    # Module D sales samples (D-178, D-179)

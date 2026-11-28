@@ -5,19 +5,21 @@
  *  2. Projects: every Part 2 run in parity_fixture.json (Python Module C), damage avoided within 1%
  *     (within $1 where Python gives $0).
  *  3. Building counts (D-218): physical buildings (records at the same NSI point) must match Python exactly.
+ *  4. Walls set by height above ground (D-222): the ground at the wall must match Python exactly, and the
+ *     results use the top the browser computes from it.
  * Needs the private export in "Modelling Data from Web/outputs/admin_data/what_if/" (git-ignored, D-095).
  * Where it is missing the tests are skipped, not failed.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { buildingId, computeRows, elevate, makeContext, picksForIds, readTile, seawall, seawallReasons } from './whatIfEngine.js';
+import { buildingId, computeRows, elevate, makeContext, picksForIds, readTile, seawall, seawallReasons, wallBase } from './whatIfEngine.js';
 
 const DIR = path.resolve(__dirname, '../../../../Modelling Data from Web/outputs/admin_data/what_if');
 const HAVE = existsSync(path.join(DIR, 'manifest.json')) && existsSync(path.join(DIR, 'parity_fixture.json'));
 const d = HAVE ? describe : describe.skip;
 
-let man; let ctx; let tiles; let fixture;
+let man; let ctx; let tiles; let fixture; let shore;
 
 function load() {
   if (tiles) return;
@@ -29,6 +31,13 @@ function load() {
     tiles.set(`${t.ix}_${t.iy}`, readTile(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)));
   }
   fixture = JSON.parse(readFileSync(path.join(DIR, 'parity_fixture.json'), 'utf8'));
+  shore = JSON.parse(readFileSync(path.join(DIR, 'shore_ground.json'), 'utf8'));
+}
+
+/** The wall top the browser uses: given in ft NAVD88, or ground at the wall + height above ground (D-222). */
+function crestOf(run) {
+  if (run.height_ft == null) return run.crest_ft;
+  return wallBase(shore, run.line, man.seawall).ground + run.height_ft;
 }
 
 d('What-If engine parity with Python', () => {
@@ -57,7 +66,7 @@ d('What-If engine parity with Python', () => {
     let largest = 0;
     for (const run of fixture.runs) {
       const res = run.kind === 'seawall'
-        ? seawall(tiles, run.line, run.crest_ft, ctx)
+        ? seawall(tiles, run.line, crestOf(run), ctx)
         : elevate(tiles, picksForIds(tiles, run.fd_ids), run.raise_ft, ctx);
       for (const k of ['low', 'mid', 'high']) {
         const py = run.avoided[k];
@@ -77,12 +86,24 @@ d('What-If engine parity with Python', () => {
     writeFileSync(path.join(DIR, 'parity_result.json'), JSON.stringify({ runs: fixture.runs.length, largest_relative: largest, rows: report }, null, 1));
   });
 
+  it('finds the same ground at the wall as Python for walls set by height above ground (D-222)', () => {
+    load();
+    const runs = fixture.runs.filter((r) => r.height_ft != null);
+    expect(runs.length).toBeGreaterThan(0);
+    for (const run of runs) {
+      const wb = wallBase(shore, run.line, man.seawall);
+      expect(wb.how, `${run.id}: how`).toBe(run.ground_how_python);
+      expect(wb.stations, `${run.id}: stations`).toBe(run.ground_stations_python);
+      expect(Math.abs(wb.ground - run.ground_at_wall_python), `${run.id}: ground`).toBeLessThan(1e-9);
+    }
+  });
+
   it('gives every building near each Part 2 wall the same reason as Python (D-204)', () => {
     load();
     let checked = 0;
     const mismatches = [];
     for (const run of fixture.runs.filter((r) => r.kind === 'seawall')) {
-      const { items, counts } = seawallReasons(tiles, run.line, run.crest_ft, ctx);
+      const { items, counts } = seawallReasons(tiles, run.line, crestOf(run), ctx);
       for (const [reason, n] of Object.entries(run.building_reason_counts)) {
         if (counts[reason] !== n) mismatches.push(`${run.id}: ${reason} buildings Python ${n}, browser ${counts[reason]}`);
       }

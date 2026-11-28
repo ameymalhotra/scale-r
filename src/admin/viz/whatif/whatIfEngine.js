@@ -222,6 +222,39 @@ export function pointLineDist(x, y, line) {
   return Math.sqrt(best);
 }
 
+/**
+ * Ground at the wall, ft NAVD88 (Model.wall_base, D-222): the median ground of the shoreline stations within
+ * wall_base_station_m of the wall; with none that close, the nearest station within wall_base_fallback_m.
+ * The wall's top is this ground plus the height the user sets.
+ * @param {{x: number[], y: number[], ground: number[]}} shore shore_ground.json (UTM 17N)
+ * @param {[number, number][]} lineLonLat the wall
+ * @param {{wall_base_station_m: number, wall_base_fallback_m: number}} cfg manifest.seawall
+ * @returns {{ground: number | null, stations: number, how: string}}
+ */
+export function wallBase(shore, lineLonLat, cfg) {
+  const line = lineLonLat.map(([lo, la]) => toUtm17(lo, la));
+  const nearM = cfg.wall_base_station_m;
+  const farM = cfg.wall_base_fallback_m;
+  let minx = Infinity; let miny = Infinity; let maxx = -Infinity; let maxy = -Infinity;
+  for (const [x, y] of line) { minx = Math.min(minx, x); miny = Math.min(miny, y); maxx = Math.max(maxx, x); maxy = Math.max(maxy, y); }
+  const near = [];
+  let best = Infinity; let bestG = null;
+  for (let i = 0; i < shore.x.length; i += 1) {
+    const x = shore.x[i]; const y = shore.y[i];
+    if (x < minx - farM || x > maxx + farM || y < miny - farM || y > maxy + farM) continue;
+    const d = pointLineDist(x, y, line);
+    if (d <= nearM) near.push(shore.ground[i]);
+    if (d < best) { best = d; bestG = shore.ground[i]; }   // first of equals, as numpy argmin
+  }
+  if (near.length) {
+    near.sort((p, q) => p - q);
+    const m = near.length;
+    return { ground: m % 2 ? near[(m - 1) / 2] : (near[m / 2 - 1] + near[m / 2]) / 2, stations: m, how: 'stations_on_wall' };
+  }
+  if (best <= farM) return { ground: bestG, stations: 1, how: 'nearest_station' };
+  return { ground: null, stations: 0, how: 'none' };
+}
+
 export function lineLength(line) {
   let s = 0;
   for (let k = 0; k + 1 < line.length; k += 1) s += Math.hypot(line[k + 1][0] - line[k][0], line[k + 1][1] - line[k][1]);

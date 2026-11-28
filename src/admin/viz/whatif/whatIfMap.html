@@ -35,9 +35,9 @@
     </div>
     <p class="help">Click along the blue coast line, then double-click.</p>
     <label class="slider">
-      <span>Wall height <button type="button" class="q" data-tip="Height of the top of the wall, in feet above the standard US land datum (NAVD88). A typical funded wall in Miami-Dade is +6 ft.">?</button></span>
-      <output id="crest-out">6 ft</output>
-      <input type="range" id="crest" min="4" max="12" step="0.5" value="6" aria-label="Wall height in feet">
+      <span>Wall height above ground <button type="button" class="q" data-tip="How tall the wall stands above the ground where it is built. The model adds the ground height at the wall (USGS lidar, 2023 to 2024) to get the top of the wall in feet above the US land datum (NAVD88), and compares that with each storm's water level.">?</button></span>
+      <output id="crest-out">3 ft</output>
+      <input type="range" id="crest" min="1" max="10" step="0.5" value="3" aria-label="Wall height above ground in feet">
     </label>
   </section>
 

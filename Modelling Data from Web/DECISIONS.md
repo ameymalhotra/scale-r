@@ -5646,3 +5646,81 @@ D-113.
   What-If: before the fix the view was rebuilt and the 3 example projects
   were lost; after it, the same view and all 3 projects stay.
 - Affects: `src/admin/auth.jsx`, `src/admin/auth.test.jsx`.
+
+### D-222. Seawall height is measured above the ground at the wall
+
+- Date: 28 Nov 2026. Status: Done (not pushed or deployed). Decided by: the
+  professor (take ground elevation as the baseline for a seawall); the user
+  chose the USGS 3DEP lidar for the ground at the wall; Amey (method).
+- What happened: The What-If slider and Module C set a seawall by the height
+  of its top in ft NAVD88 (slider 4 to 12 ft, default 6; Example 1 at +8 ft).
+  That ignores the ground the wall stands on: Example 1's ground is 7.49 ft,
+  so its "+8 ft" wall stood about half a foot above the ground.
+- What is wrong: A wall's height is naturally given above the ground it is
+  built on, and the same NAVD88 top means very different walls on high and
+  low ground.
+- How we are fixing it:
+  - Ground along the coast (`build_shore_ground.py`): a station every 20 m
+    along the shoreline the tool snaps walls to (FEMA 2027 transect baseline;
+    19,723 stations, 394 km). At each station the USGS 3DEP 1 m DEM (the
+    surface every building's ground already uses, D-166) is read every 2 m
+    outward on both sides, out to 100 m (3 x 3 cell mean). Water is empty in
+    the DEM and the FEMA line can sit 30 to 80 m seaward of where land starts
+    (Example 1), so on each side the first 3 values with land are kept; the
+    land side is the side where land starts closer. Only where a station's
+    points fall outside the 3DEP tiles (south Biscayne Bay islands and keys)
+    is the NOAA 3 m DEM used; where 3DEP is empty inside its tiles that is
+    water, and NOAA there picked up low values at the water's edge (about
+    2 ft at Example 1), so it is not used. Then the nearest station with a
+    value within 200 m. Result: 14,919 from 3DEP, 2,733 NOAA, 490 nearest
+    station, 1,581 none (mostly mangrove shore in the far south with only
+    water within 100 m). North of 25.7 N (the urban coast) 98% are 3DEP.
+  - Ground at the wall: median of the stations within 15 m of the wall;
+    with none, the nearest station within 500 m (`module_config.json`).
+  - Top of the wall (ft NAVD88, the datum of the storm levels) = ground at
+    the wall + height. Module C: `wall_base()` and `seawall_above_ground()`;
+    `seawall()` still takes the top in NAVD88, so real projects with a stated
+    NAVD88 crest (Part 2) are unchanged. Browser: `wallBase()` in the engine,
+    the same rule on the same exported stations (`shore_ground.json`).
+  - Slider: "Wall height above ground", 1 to 10 ft, default 3 ft. The card
+    shows the height and the top, e.g. "3 ft above the ground (top 10.5 ft
+    NAVD88)". Example 1 is now 3 ft above ground. A wall with no ground
+    nearby is measured from 0 ft NAVD88 with a warning.
+  - Buildings dry in every storm today are no longer counted as affected by
+    a wall when there is no sea level rise. With a top above about 8 ft some
+    sit below the top; they have no damage either way, and the browser does
+    not have them. No earlier run had any (every count matched before).
+- Decision: Adopted.
+- Reason: The professor's request; 3DEP for consistency with the buildings'
+  ground (D-166), newest survey, documented datum and accuracy.
+- Evidence: Example 1 (Miami Beach, 550 ft):
+
+  | | Before (top +8 ft NAVD88) | After (3 ft above ground) |
+  |---|---|---|
+  | Ground at the wall | not used | 7.49 ft (9 stations, 3DEP) |
+  | Top of the wall | 8.0 ft | 10.49 ft |
+  | Damage avoided per year (middle) | $299,203 | $365,615 |
+  | Buildings protected | 86 | 91 |
+  | Dollars back per $1 | $1.88 | $2.30 |
+
+  From 1 ft above ground (top 8.49 ft) up, Example 1 holds back every
+  storm in the model, so taller walls add nothing here. Module C example
+  (North Miami, 1.5 km): ground 4.48 ft; 2 ft above ground (top 6.48 ft)
+  $14,355 a year and 19 buildings protected; 4 ft (top 8.48 ft) $65,321 and
+  34. Parity: 11 new runs set by height (the 10 typical placements and
+  Example 1 at 3 ft); the browser finds the same ground at the wall as Python
+  on every one (same stations, same median) and the same damage and counts.
+  No earlier Module C output or parity run changed. All 210 tests pass.
+- Found on the way: the published Elevation layer (NOAA 3 m, 2015 and 2018
+  lidar, shown in 2 ft bands) stays for display only.
+- To deploy: upload `shore_ground.json`, `manifest.json` and `examples.json`
+  to the admin bucket before this code goes live; the view needs the file.
+  Reports to update by the user: those quoting the 4 to 12 ft slider or the
+  +8 ft walls: `admin_what_if_part1.md`, `admin_what_if_part2.md`,
+  `seawall_waterway_rule.md`, `typical_projects_part2.md`. Part 2's real
+  projects keep their stated NAVD88 crests, which are still right.
+- Affects: `scripts/benefit/build_shore_ground.py` (new),
+  `module_c_projects.py`, `module_config.json`, `export_what_if.py`,
+  `what_if_parity_fixture.py`, `scripts/common/paths.py`; `whatIfEngine.js`,
+  `whatIfMap.js`, `whatIfMap.html`, `whatIfExplain.js`,
+  `whatIfParity.test.js`.

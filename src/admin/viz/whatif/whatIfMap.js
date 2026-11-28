@@ -2,7 +2,7 @@ import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import {
   SETTINGS, benefitPerDollar, buildingId, elevate, explainBuilding, makeContext, picksForIds, pointLineDist, seawallReasons,
-  seawallTileKeys, snapToShore, tilesForBox, toUtm17, topHomes,
+  seawallTileKeys, snapToShore, tilesForBox, toUtm17, topHomes, wallBase,
 } from './whatIfEngine.js';
 import { REASON_STYLE, buildingType, cardHtml, facts, moneyShort, nearestWater, reasonSentence, shortSentence } from './whatIfExplain.js';
 import { loadJson, tileStore } from './whatIfData.js';
@@ -39,7 +39,7 @@ function aboutHtml() {
     <ul class="about-list">
       <li><b>What it does:</b> place a seawall or raise homes, and see how much flood damage it prevents each year and whether that pays back its cost.</li>
       <li><b>Data:</b> buildings from the national building inventory; storm water levels from FEMA's 2027 Miami-Dade flood study; costs from funded Miami-Dade seawalls and FEMA home-raising grants.</li>
-      <li><b>How projects work:</b> a seawall keeps sea water out up to its height, for buildings behind it whose nearest water is that shore, within 1 km. Raising a home lifts its first floor.</li>
+      <li><b>How projects work:</b> a seawall keeps sea water out up to its top (the ground at the wall, from USGS lidar, plus the height you set), for buildings behind it whose nearest water is that shore, within 1 km. Raising a home lifts its first floor.</li>
       <li><b>Benefit per dollar:</b> damage prevented over the project's life (50 years for a wall, 30 for a home), discounted at 7% a year as FEMA does, divided by the cost. Above $1, it pays back.</li>
       <li><b>Main limits:</b> rainfall flooding is modelled only in two basins (C-8 and C-9); floor heights are mostly estimated; high-tide (king tide) flooding is not included.</li>
     </ul>
@@ -71,7 +71,7 @@ export function mount() {
   });
   map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
 
-  let man = null; let ctx = null; let store = null; let dryStore = null; let shoreUtm = []; let shoreLL = []; let examples = [];
+  let man = null; let ctx = null; let store = null; let dryStore = null; let shoreUtm = []; let shoreLL = []; let examples = []; let shoreGround = null;
   let tool = null;
   let ownProjects = null; // the user's own projects, set aside while the Examples tab is open (D-213)
   let damageExpr = STILL_FLOODS;
@@ -102,11 +102,11 @@ export function mount() {
   // ---------------------------------------------------------------- data
   const ready = (async () => {
     status('Loading the flood data…');
-    const [m, curves, shore, ex] = await Promise.all([
+    const [m, curves, shore, ex, sg] = await Promise.all([
       loadJson('manifest.json'), loadJson('curves.json'), loadJson('shoreline.geojson'),
-      loadJson('examples.json').catch(() => []),
+      loadJson('examples.json').catch(() => []), loadJson('shore_ground.json'),
     ]);
-    man = m; ctx = makeContext(m, curves); store = tileStore(m); dryStore = tileStore(m, undefined, m.dry_tiles); examples = ex;
+    man = m; shoreGround = sg; ctx = makeContext(m, curves); store = tileStore(m); dryStore = tileStore(m, undefined, m.dry_tiles); examples = ex;
     shoreLL = shore.features.flatMap((f) => (f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates));
     shoreUtm = shoreLL.map((line) => line.map(([lo, la]) => toUtm17(lo, la)));
     status('');
@@ -311,6 +311,11 @@ export function mount() {
         p.line = snap ? snap.line : p.drawn;
         p.snapM = snap ? snap.movedM : null;
       }
+      // the height is above the ground at the wall; the top, in ft NAVD88 like the storm levels, adds that ground (D-222)
+      const wb = wallBase(shoreGround, p.line, man.seawall);
+      p.ground = wb.ground ?? 0;
+      p.groundHow = wb.how;
+      p.crest = p.ground + p.height;
       await store.ensure(seawallTileKeys(p.line, man));
       // the reason for every flooding building near the wall, same rule as Module C (D-204)
       const whyRes = seawallReasons(store.tiles, p.line, p.crest, ctx);
@@ -481,7 +486,7 @@ export function mount() {
     const r = p.res;
     const s = SETTINGS[p.kind];
     if (p.kind === 'elevation' && p.mode === 'area') $('n-homes').value = String(p.n);
-    if (p.kind === 'seawall') { $('crest').value = String(p.crest); $('crest-out').textContent = `${p.crest} ft`; }
+    if (p.kind === 'seawall') { $('crest').value = String(p.height); $('crest-out').textContent = `${p.height} ft`; }
     else { $('raise').value = String(p.raise); $('raise-out').textContent = `${p.raise} ft`; }
     const b7 = benefitPerDollar(p.kind, r.avoided.mid, p.cost, SETTINGS.rates.main);
     const b3 = benefitPerDollar(p.kind, r.avoided.mid, p.cost, SETTINGS.rates.sensitivity);
@@ -491,7 +496,9 @@ export function mount() {
     const notes = [];
     let what;
     if (p.kind === 'seawall') {
-      what = `${fmt(p.lengthFt)} ft long, ${p.crest} ft high`;
+      what = `${fmt(p.lengthFt)} ft long, ${p.height} ft above the ground (top ${p.crest.toFixed(1)} ft NAVD88)`;
+      if (p.groundHow === 'none') chips.push(chip('warn', 'No ground height here', 'No ground height was found within 500 m of this wall, so its height is measured from 0 ft NAVD88.'));
+      else if (p.groundHow === 'nearest_station') chips.push(chip('info', 'Ground height from nearby coast', `No ground height on the wall itself; the nearest point on the coast (within 500 m) is used: ${p.ground.toFixed(1)} ft NAVD88.`));
       if (p.lengthFt < SHORT_WALL_FT) chips.push(chip('warn', 'Short wall: result may be too high', 'Under 200 ft. Water going around the ends of the wall is not modelled, so the result is likely too high.'));
       if (p.snapM == null && p.shoreM > MAX_SHORE_M) {
         chips.push(chip('warn', 'Too far from the coast to value', `This line is ${(p.shoreM / 1000).toFixed(1)} km from FEMA's coastal shoreline (the blue line along the bay and ocean). FEMA's coastal study does not cover the water here (a river, canal or lake), so the model cannot value this wall.`));
@@ -614,7 +621,7 @@ export function mount() {
     const d = drawing;
     cancelDrawing();
     if (d.kind === 'wall' && d.pts.length >= 2) {
-      update(newProject('seawall', { drawn: d.pts, crest: Number($('crest').value) }));
+      update(newProject('seawall', { drawn: d.pts, height: Number($('crest').value) }));
     } else if (d.kind === 'area' && d.pts.length >= 3) {
       update(newProject('elevation', { mode: 'area', ring: d.pts, n: Math.max(1, Math.round(Number($('n-homes').value) || 1)), raise: Number($('raise').value) }));
     }
@@ -626,7 +633,7 @@ export function mount() {
     ownProjects = setAside(projects, ownProjects);
     projects.length = 0;
     for (const e of examples) {
-      if (e.kind === 'seawall') newProject('seawall', { example: true, name: e.label, line: e.line, drawn: e.line, onShore: true, snapM: 0, crest: e.crest_ft });
+      if (e.kind === 'seawall') newProject('seawall', { example: true, name: e.label, line: e.line, drawn: e.line, onShore: true, snapM: 0, height: e.height_ft });
       else newProject('elevation', { example: true, name: e.label, mode: 'ids', fd_ids: e.fd_ids, tiles: e.tiles, raise: e.raise_ft });
     }
     await Promise.all(projects.map((p) => compute(p)));
@@ -671,7 +678,7 @@ export function mount() {
   function onPanelInput(e) {
     const t = e.target;
     const p = projects[sel];
-    if (t.id === 'crest') { $('crest-out').textContent = `${Number(t.value)} ft`; if (p?.kind === 'seawall') { p.crest = Number(t.value); update(p); } }
+    if (t.id === 'crest') { $('crest-out').textContent = `${Number(t.value)} ft`; if (p?.kind === 'seawall') { p.height = Number(t.value); update(p); } }
     if (t.id === 'raise') { $('raise-out').textContent = `${t.value} ft`; if (p?.kind === 'elevation') { p.raise = Number(t.value); update(p); } }
     if (t.id === 'n-homes' && p?.kind === 'elevation' && p.mode === 'area') { p.n = Math.max(1, Math.round(Number(t.value) || 1)); update(p); }
   }
@@ -925,7 +932,7 @@ export function mount() {
     if (!p) {
       const line = examples.find((e) => e.kind === 'seawall')?.line;
       if (!line) return;
-      p = newProject('seawall', { demo: true, name: 'Sample seawall', drawn: line, crest: Number($('crest').value) });
+      p = newProject('seawall', { demo: true, name: 'Sample seawall', drawn: line, height: Number($('crest').value) });
       await update(p);
     }
     showDemo(p);
@@ -1006,7 +1013,7 @@ export function mount() {
         before: async () => { cardPopup.remove(); openTool('seawall'); },
         target: () => $('tool-seawall') },
       { title: 'Your seawall',
-        text: 'The tour drew a wall on the Miami Beach coast, and its card is below. Drag <b>Wall height</b> and watch the damage prevented and the dollars back per $1 change at once.',
+        text: 'The tour drew a wall on the Miami Beach coast, and its card is below. Drag <b>Wall height above ground</b> and watch the damage prevented and the dollars back per $1 change at once.',
         before: async () => { openTool('seawall'); await demoWall(); },
         target: () => $('crest')?.closest('label') },
       { title: 'Raise homes',

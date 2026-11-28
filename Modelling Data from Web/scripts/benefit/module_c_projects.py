@@ -8,7 +8,11 @@ Only buildings inside the project's influence zone are recomputed (Module A
 and B for those rows only, using module_b_eyd.compute).
 
 Seawall or surge barrier: the user gives an alignment (a line, lon/lat) and a
-crest height (ft NAVD88).
+height above the ground at the wall (D-222). The top of the wall in ft NAVD88
+(the datum of the storm water levels) is the ground at the wall plus that
+height. Ground at the wall: the median 3DEP ground of the shoreline stations
+within a few metres of the wall (build_shore_ground.py). seawall() itself
+takes the top in ft NAVD88; seawall_above_ground() converts.
 - "Behind the alignment": the straight line from the building to its nearest
   point on the coastal shoreline (the FEMA transect baseline, the line the
   coastal study measures from, stored by Module A) crosses the wall, within
@@ -91,7 +95,42 @@ class Model:
         # (occupancy type), all at the same point. Counts labelled "buildings" count these; dollars stay per record.
         self.bldg = building_key(self.A)
         self.bldg_of = pd.Series(self.bldg, index=self.A.fd_id.to_numpy())
+        self._shore = None
         self.load_seconds = round(time.time() - t, 1)
+
+    @property
+    def shore(self):
+        """Shoreline stations with a ground value: x, y (UTM 17N m) and ground (ft NAVD88), as exported (D-222)."""
+        if self._shore is None:
+            d = pd.read_parquet(paths.SHORE_GROUND_PARQUET)
+            d = d[d.ground_ft_navd88.notna()]
+            self._shore = (d.x_utm.to_numpy(float), d.y_utm.to_numpy(float), d.ground_ft_navd88.to_numpy(float))
+        return self._shore
+
+    def wall_base(self, line_lonlat):
+        """Ground at the wall, ft NAVD88 (D-222): median of the stations within wall_base_station_m of the wall; if
+        none, the nearest station within wall_base_fallback_m. Returns (ground or None, stations used, how)."""
+        cfg = CONFIG["projects"]["seawall"]
+        wall = transform(TO_UTM.transform, LineString(line_lonlat))
+        x, y, g = self.shore
+        d = distance(points(np.c_[x, y]), wall)
+        near = d <= cfg["wall_base_station_m"]
+        if near.any():
+            return float(np.median(g[near])), int(near.sum()), "stations_on_wall"
+        k = int(np.argmin(d))
+        if d[k] <= cfg["wall_base_fallback_m"]:
+            return float(g[k]), 1, "nearest_station"
+        return None, 0, "none"
+
+    def seawall_above_ground(self, line_lonlat, height_ft, slr=0.0):
+        """Seawall whose height is given above the ground at the wall (D-222). Top = ground at the wall + height."""
+        base, n, how = self.wall_base(line_lonlat)
+        if base is None:
+            raise ValueError("no shoreline ground near this wall")
+        r, per = self.seawall(line_lonlat, base + height_ft, slr)
+        r.update({"height_above_ground_ft": height_ft, "ground_at_wall_ft_navd88": round(base, 3),
+                  "ground_stations": n, "ground_how": how})
+        return r, per
 
     def n_buildings(self, fd_ids):
         """Physical buildings among these NSI records (D-218)."""
@@ -134,6 +173,10 @@ class Model:
         cand = np.flatnonzero((x >= minx) & (x <= maxx) & (y >= miny) & (y <= maxy) & coastal &
                               (A.shore_dist_m.to_numpy() <= cfg["max_distance_to_shore_m"]) &
                               (A.ground_elev_ft_navd88.to_numpy() < crest_ft))
+        if not slr:
+            # buildings dry in every storm today are not affected (the What-If export has only wet ones). With a top
+            # above about 8 ft NAVD88 some dry buildings sit below it; they have no damage either way (D-222)
+            cand = cand[self.wet[cand]]
         segs = linestrings(np.stack([np.c_[x[cand], y[cand]], np.c_[A.shore_x.to_numpy()[cand], A.shore_y.to_numpy()[cand]]], axis=1))
         # the line to the shore passes within snap_tolerance_m of the wall (exact distance; D-204, was a buffer polygon)
         behind = distance(segs, wall) <= cfg["snap_tolerance_m"]
@@ -295,6 +338,10 @@ def main():
         R[f"seawall_crest_{crest:g}ft"] = r
     r3, _ = M.seawall(ex1["line"], 8.0, slr=2.0)
     R["seawall_crest_8ft_with_2ft_slr"] = r3
+    # height above the ground at the wall (D-222)
+    for h in (2.0, 4.0):
+        r, _ = M.seawall_above_ground(ex1["line"], h)
+        R[f"seawall_{h:g}ft_above_ground"] = r
     R["seawall_example"] = {"place_at_midpoint": place_of(*mid), "water_body": ex1["water"],
                             "line_lonlat": [[round(a, 6), round(b, 6)] for a, b in ex1["line"]],
                             "buildings_with_coastal_damage_on_stretch": ex1["buildings_on_stretch"],

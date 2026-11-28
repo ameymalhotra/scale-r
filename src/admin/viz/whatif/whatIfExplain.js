@@ -65,8 +65,8 @@ function titleCase(s) {
 /** The longer explanation, shown under Details. */
 export function reasonSentence(reason, water, crestFt) {
   switch (reason) {
-    case 'protected': return `Protected: it is behind the wall, and the +${crestFt.toFixed(1)} ft wall keeps out at least one storm that floods it.`;
-    case 'overtopped': return `Behind the wall, but every storm that floods it rises above the +${crestFt.toFixed(1)} ft wall top (or its ground is higher than the wall top), so the wall changes nothing here.`;
+    case 'protected': return `Protected: it is behind the wall, and the wall (top ${crestFt.toFixed(1)} ft NAVD88) keeps out at least one storm that floods it.`;
+    case 'overtopped': return `Behind the wall, but every storm that floods it rises above the wall top (${crestFt.toFixed(1)} ft NAVD88), or its ground is higher than the wall top, so the wall changes nothing here.`;
     case 'inner_water': return `Not protected: its nearest water is ${water.name}, ${fmt(water.distM)} m away, so a storm reaches it around the wall.`;
     case 'bay_beyond_ends': return 'Not protected: its nearest water is the bay beyond the ends of the wall, so the wall does not stand between it and the water.';
     case 'beyond_1km': return 'Not counted: it is more than 1 km from the wall, beyond the safety limit.';
