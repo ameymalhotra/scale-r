@@ -5724,3 +5724,66 @@ D-113.
   `what_if_parity_fixture.py`, `scripts/common/paths.py`; `whatIfEngine.js`,
   `whatIfMap.js`, `whatIfMap.html`, `whatIfExplain.js`,
   `whatIfParity.test.js`.
+
+### D-223. Typical, real, scan and closed-system walls keep their NAVD88 tops
+
+- Date: 28 Nov 2026. Status: Done (not pushed). Decided by: the user asked
+  to confirm; Amey (kept as is, pending the professor).
+- What happened: After D-222 the user asked whether the typical seawall
+  still means a top of 6.0 ft NAVD88 or was converted to a height above
+  ground.
+- What is wrong: Nothing was converted, but the 6 ft top stands at very
+  different heights above the ground, which was not visible before.
+- How we are fixing it: Not converted. Part 2's typical seawall keeps
+  `CREST = 6.0` ft NAVD88 (database median, 2 records) and the +8 ft
+  sensitivity; real projects keep their stated crest (else 6.0); the
+  coastline scan keeps 6.0; the closed-system run keeps 6 and 8 ft. Only the
+  What-If slider and its Example 1 use height above ground (D-222).
+- Decision: Adopted, pending the professor's view on converting them.
+- Reason: These runs reproduce published or stated designs and the Part 2
+  report; converting them is a separate choice.
+- Evidence: Reran `typical_projects_part2.py` and
+  `closed_system_miami_beach.py` on the D-222 code: every number identical
+  (30 typical rows, 22 real projects, 443 scan stretches, closed system).
+  Height above the ground of the 6 ft top (ground at the wall, D-222 rule):
+
+  | Wall | Ground at wall (ft) | 6 ft top is this high above ground (ft) | Avoided/yr at 6 ft | per $1 at 6 ft |
+  |---|---|---|---|---|
+  | S1 Miami Shores | 3.98 | 2.02 | $0 | $0.00 |
+  | S2 Miami Beach | 2.09 | 3.91 | $0 | $0.00 |
+  | S3 Unincorporated | 3.97 | 2.03 | $0 | $0.00 |
+  | S4 Miami | 0.20 | 5.80 | $0 | $0.00 |
+  | S5 North Miami | 4.63 | 1.37 | $0 | $0.00 |
+  | S6 Key Biscayne | 4.04 | 1.96 | $0 | $0.00 |
+  | S7 Fisher Island | 5.03 | 0.97 | $5,804 | $0.04 |
+  | S8 Sunny Isles Beach | 5.96 | 0.04 | $0 | $0.00 |
+  | S9 North Bay Village | 4.65 | 1.35 | $0 | $0.00 |
+  | S10 Coral Gables | -0.50 | 6.50 | $0 | $0.00 |
+  | Scan best stretch (Example 1 line) | 7.49 | -1.49 (below ground) | $126,813 | $0.87 |
+  | Scan second stretch | 6.88 | -0.88 (below ground) | $61,028 | |
+  | Closed system (13.1 km) | 3.58 (641 stations) | 2.42 (8 ft top: 4.42) | unchanged | unchanged |
+
+  On the best scan stretch a "6 ft" top is below the beach, yet it is
+  credited because the buildings behind sit lower than the beach; at 3 ft
+  above ground (D-222) the same line gives $365,615.
+- Found on the way: S4 (Miami) and S10 (Coral Gables) have ground near or
+  below 0 ft at the wall (bulkhead or mangrove edge); worth a look before
+  converting.
+- Affects: nothing in code; reports keep NAVD88 tops for these runs.
+
+### D-224. Shared project context in the Obsidian vault
+
+- Date: 28 Nov 2026. Status: Final. Decided by: the user.
+- What happened: The user set up an Obsidian vault as shared memory for all
+  AI tools working on the project.
+- What is wrong: Nothing; project context was spread across chats.
+- How we are fixing it: A git-ignored `CLAUDE.local.md` at the repo root
+  (excluded through `.git/info/exclude`, never committed) tells Claude Code:
+  before any task read the vault's AGENTS.md, 01 Current State.md and the
+  latest 02 Log.md entries; when finishing, add a log entry, update 01
+  Current State.md, 03 Tasks.md, the methodology note and Results Summary.md
+  if numbers changed, in addition to DECISIONS.md.
+- Decision: Adopted.
+- Reason: The user's instruction.
+- Evidence: `CLAUDE.local.md`; vault at `scale-r vault/` (outside git).
+- Affects: process only.
