@@ -5647,6 +5647,183 @@ D-113.
   were lost; after it, the same view and all 3 projects stay.
 - Affects: `src/admin/auth.jsx`, `src/admin/auth.test.jsx`.
 
+### D-222. Seawall height is measured above the ground at the wall
+
+- Date: 28 Nov 2026. Status: Done (not pushed or deployed). Decided by: the
+  professor (take ground elevation as the baseline for a seawall); the user
+  chose the USGS 3DEP lidar for the ground at the wall; Amey (method).
+- What happened: The What-If slider and Module C set a seawall by the height
+  of its top in ft NAVD88 (slider 4 to 12 ft, default 6; Example 1 at +8 ft).
+  That ignores the ground the wall stands on: Example 1's ground is 7.49 ft,
+  so its "+8 ft" wall stood about half a foot above the ground.
+- What is wrong: A wall's height is naturally given above the ground it is
+  built on, and the same NAVD88 top means very different walls on high and
+  low ground.
+- How we are fixing it:
+  - Ground along the coast (`build_shore_ground.py`): a station every 20 m
+    along the shoreline the tool snaps walls to (FEMA 2027 transect baseline;
+    19,723 stations, 394 km). At each station the USGS 3DEP 1 m DEM (the
+    surface every building's ground already uses, D-166) is read every 2 m
+    outward on both sides, out to 100 m (3 x 3 cell mean). Water is empty in
+    the DEM and the FEMA line can sit 30 to 80 m seaward of where land starts
+    (Example 1), so on each side the first 3 values with land are kept; the
+    land side is the side where land starts closer. Only where a station's
+    points fall outside the 3DEP tiles (south Biscayne Bay islands and keys)
+    is the NOAA 3 m DEM used; where 3DEP is empty inside its tiles that is
+    water, and NOAA there picked up low values at the water's edge (about
+    2 ft at Example 1), so it is not used. Then the nearest station with a
+    value within 200 m. Result: 14,919 from 3DEP, 2,733 NOAA, 490 nearest
+    station, 1,581 none (mostly mangrove shore in the far south with only
+    water within 100 m). North of 25.7 N (the urban coast) 98% are 3DEP.
+  - Ground at the wall: median of the stations within 15 m of the wall;
+    with none, the nearest station within 500 m (`module_config.json`).
+  - Top of the wall (ft NAVD88, the datum of the storm levels) = ground at
+    the wall + height. Module C: `wall_base()` and `seawall_above_ground()`;
+    `seawall()` still takes the top in NAVD88, so real projects with a stated
+    NAVD88 crest (Part 2) are unchanged. Browser: `wallBase()` in the engine,
+    the same rule on the same exported stations (`shore_ground.json`).
+  - Slider: "Wall height above ground", 1 to 10 ft, default 3 ft. The card
+    shows the height and the top, e.g. "3 ft above the ground (top 10.5 ft
+    NAVD88)". Example 1 is now 3 ft above ground. A wall with no ground
+    nearby is measured from 0 ft NAVD88 with a warning.
+  - Buildings dry in every storm today are no longer counted as affected by
+    a wall when there is no sea level rise. With a top above about 8 ft some
+    sit below the top; they have no damage either way, and the browser does
+    not have them. No earlier run had any (every count matched before).
+- Decision: Adopted.
+- Reason: The professor's request; 3DEP for consistency with the buildings'
+  ground (D-166), newest survey, documented datum and accuracy.
+- Evidence: Example 1 (Miami Beach, 550 ft):
+
+  | | Before (top +8 ft NAVD88) | After (3 ft above ground) |
+  |---|---|---|
+  | Ground at the wall | not used | 7.49 ft (9 stations, 3DEP) |
+  | Top of the wall | 8.0 ft | 10.49 ft |
+  | Damage avoided per year (middle) | $299,203 | $365,615 |
+  | Buildings protected | 86 | 91 |
+  | Dollars back per $1 | $1.88 | $2.30 |
+
+  From 1 ft above ground (top 8.49 ft) up, Example 1 holds back every
+  storm in the model, so taller walls add nothing here. Module C example
+  (North Miami, 1.5 km): ground 4.48 ft; 2 ft above ground (top 6.48 ft)
+  $14,355 a year and 19 buildings protected; 4 ft (top 8.48 ft) $65,321 and
+  34. Parity: 11 new runs set by height (the 10 typical placements and
+  Example 1 at 3 ft); the browser finds the same ground at the wall as Python
+  on every one (same stations, same median) and the same damage and counts.
+  No earlier Module C output or parity run changed. All 210 tests pass.
+- Found on the way: the published Elevation layer (NOAA 3 m, 2015 and 2018
+  lidar, shown in 2 ft bands) stays for display only.
+- To deploy: upload `shore_ground.json`, `manifest.json` and `examples.json`
+  to the admin bucket before this code goes live; the view needs the file.
+  Reports to update by the user: those quoting the 4 to 12 ft slider or the
+  +8 ft walls: `admin_what_if_part1.md`, `admin_what_if_part2.md`,
+  `seawall_waterway_rule.md`, `typical_projects_part2.md`. Part 2's real
+  projects keep their stated NAVD88 crests, which are still right.
+- Affects: `scripts/benefit/build_shore_ground.py` (new),
+  `module_c_projects.py`, `module_config.json`, `export_what_if.py`,
+  `what_if_parity_fixture.py`, `scripts/common/paths.py`; `whatIfEngine.js`,
+  `whatIfMap.js`, `whatIfMap.html`, `whatIfExplain.js`,
+  `whatIfParity.test.js`.
+
+### D-223. Typical, real, scan and closed-system walls keep their NAVD88 tops
+
+- Date: 28 Nov 2026. Status: Done (not pushed). Decided by: the user asked
+  to confirm; Amey (kept as is, pending the professor).
+- What happened: After D-222 the user asked whether the typical seawall
+  still means a top of 6.0 ft NAVD88 or was converted to a height above
+  ground.
+- What is wrong: Nothing was converted, but the 6 ft top stands at very
+  different heights above the ground, which was not visible before.
+- How we are fixing it: Not converted. Part 2's typical seawall keeps
+  `CREST = 6.0` ft NAVD88 (database median, 2 records) and the +8 ft
+  sensitivity; real projects keep their stated crest (else 6.0); the
+  coastline scan keeps 6.0; the closed-system run keeps 6 and 8 ft. Only the
+  What-If slider and its Example 1 use height above ground (D-222).
+- Decision: Adopted, pending the professor's view on converting them.
+- Reason: These runs reproduce published or stated designs and the Part 2
+  report; converting them is a separate choice.
+- Evidence: Reran `typical_projects_part2.py` and
+  `closed_system_miami_beach.py` on the D-222 code: every number identical
+  (30 typical rows, 22 real projects, 443 scan stretches, closed system).
+  Height above the ground of the 6 ft top (ground at the wall, D-222 rule):
+
+  | Wall | Ground at wall (ft) | 6 ft top is this high above ground (ft) | Avoided/yr at 6 ft | per $1 at 6 ft |
+  |---|---|---|---|---|
+  | S1 Miami Shores | 3.98 | 2.02 | $0 | $0.00 |
+  | S2 Miami Beach | 2.09 | 3.91 | $0 | $0.00 |
+  | S3 Unincorporated | 3.97 | 2.03 | $0 | $0.00 |
+  | S4 Miami | 0.20 | 5.80 | $0 | $0.00 |
+  | S5 North Miami | 4.63 | 1.37 | $0 | $0.00 |
+  | S6 Key Biscayne | 4.04 | 1.96 | $0 | $0.00 |
+  | S7 Fisher Island | 5.03 | 0.97 | $5,804 | $0.04 |
+  | S8 Sunny Isles Beach | 5.96 | 0.04 | $0 | $0.00 |
+  | S9 North Bay Village | 4.65 | 1.35 | $0 | $0.00 |
+  | S10 Coral Gables | -0.50 | 6.50 | $0 | $0.00 |
+  | Scan best stretch (Example 1 line) | 7.49 | -1.49 (below ground) | $126,813 | $0.87 |
+  | Scan second stretch | 6.88 | -0.88 (below ground) | $61,028 | |
+  | Closed system (13.1 km) | 3.58 (641 stations) | 2.42 (8 ft top: 4.42) | unchanged | unchanged |
+
+  On the best scan stretch a "6 ft" top is below the beach, yet it is
+  credited because the buildings behind sit lower than the beach; at 3 ft
+  above ground (D-222) the same line gives $365,615.
+- Found on the way: S4 (Miami) and S10 (Coral Gables) have ground near or
+  below 0 ft at the wall (bulkhead or mangrove edge); worth a look before
+  converting.
+- Affects: nothing in code; reports keep NAVD88 tops for these runs.
+
+### D-224. Shared project context in the Obsidian vault
+
+- Date: 28 Nov 2026. Status: Final. Decided by: the user.
+- What happened: The user set up an Obsidian vault as shared memory for all
+  AI tools working on the project.
+- What is wrong: Nothing; project context was spread across chats.
+- How we are fixing it: A git-ignored `CLAUDE.local.md` at the repo root
+  (excluded through `.git/info/exclude`, never committed) tells Claude Code:
+  before any task read the vault's AGENTS.md, 01 Current State.md and the
+  latest 02 Log.md entries; when finishing, add a log entry, update 01
+  Current State.md, 03 Tasks.md, the methodology note and Results Summary.md
+  if numbers changed, in addition to DECISIONS.md.
+- Decision: Adopted.
+- Reason: The user's instruction.
+- Evidence: `CLAUDE.local.md`; vault at `scale-r vault/` (outside git).
+- Affects: process only.
+
+### D-225. Bay-side candidates for Example 1 (analysis only, example not changed)
+
+- Date: 30 Nov 2026. Status: Analysis done; waiting for the user's choice.
+  Decided by: the user (asked for the scan; will choose).
+- What happened: The user asked for a new Example 1 away from the Atlantic
+  beach front: the 550 ft bay, canal or marina stretch with the highest
+  benefit per $1 at a realistic top of 6 ft NAVD88, and at 7 and 8 ft,
+  preferring stretches near real seawall projects.
+- What is wrong: Example 1 is an ocean-front beach stretch, where a 6 ft top
+  is below the beach (D-223) and most real seawalls are not.
+- How we are fixing it: `bay_example_scan.py` runs every 550 ft stretch of
+  FEMA 2027 coastal shoreline except the Atlantic Ocean lines (Biscayne Bay,
+  Card Sound, Florida Bay, Manatee Bay; 885 stretches with low wet buildings
+  near them, centres every 100 m) at tops of 6, 7 and 8 ft NAVD88 in Module
+  C. Canal and marina edges are not on that line and cannot hold a wall in
+  the model (D-202). Cost as the tool: $3,500/ft ($1,925,000), 50 years, 1%
+  maintenance, 7%. Ground at the wall by D-222. Nearest database seawall
+  project and distance (47 with a usable location). Picks at least 500 m
+  apart.
+- Decision: None yet. The example stays as it is until the user chooses.
+- Reason: The user's instruction.
+- Evidence: `outputs/benefit/typical_projects/bay_example_scan.csv` and
+  `bay_example_scan_top.json`. No bay stretch pays back at 6 ft (best
+  $0.74 per $1); 6 do at 7 ft and 20 at 8 ft. Best overall: Miami Beach
+  bayfront (25.7843, -80.1439), ground 3.06 ft: 6 ft $117,620 a year, 54
+  buildings, $0.74; 7 ft $423,797, 98, $2.67; 8 ft $679,125, 116, $4.28.
+  Protected buildings: median 450 to 470 m from the wall, at most 856 m.
+  Low to high at 7 ft: $118,109 to $2,482,916. Nearest real project:
+  SCALER-0734 (Shane Watersports seawall, Maurice Gibb Memorial Park,
+  funded), 930 m; a second stretch 355 m from it gives $2.01 at 7 ft.
+- Found on the way: SCALER-0895 ("MIC Pump Station Stormwater
+  improvements") is typed as a seawall in `part1_projects.csv`; worth
+  checking. The 6 to 7 ft jump is large, probably because many bayfront
+  storm levels fall between 6 and 7 ft NAVD88 (not checked yet).
+- Affects: new script `scripts/benefit/bay_example_scan.py`; no tool change.
+
 ### D-226. Satellite view in Flood What-If
 - Date: 1 Dec 2026. Status: Done (branch `whatif-satellite`, not pushed or
   deployed; checked signed in, dev build, 1 Dec 2026).
@@ -5683,3 +5860,330 @@ D-113.
   with the expanded legend. Not checked on a real phone or in Safari.
 - Limits: no change to any number.
 - Affects: `src/admin/viz/whatif/whatIfMap.js`, `whatIfMap.css`.
+
+### D-227. Seawall input is the top in ft NAVD88; height above ground shown; new Example 1
+
+- Date: 1 Dec 2026. Status: Done on branch `wall-height-above-ground`, not
+  pushed or deployed. Decided by: the user (input, default, presets,
+  display, Example 1, measuring rule; 30 Nov and 1 Dec); Amey (method).
+- What happened: Seawall rules (City of Miami 6 ft NAVD88, Miami-Dade County
+  6 ft, Miami Beach 5.7 ft) and the database's 2 stated heights all set a
+  top elevation, not a height above ground (vault M12 §7). D-222 had made
+  the input a height above ground.
+- What is wrong: The input did not match how walls are specified, and
+  Example 1 was an ocean-front beach where seawalls are rarely built.
+- How we are fixing it:
+  1. Input: top of the wall in ft NAVD88, the same along the whole wall;
+     slider 4 to 12 ft in 0.1 ft steps, default 6; preset buttons 5.7 ft
+     (Miami Beach) and 6.0 ft (City of Miami, county). Module C and the
+     browser test the top directly (as before D-222).
+  2. Shown, not used in the flood test: "top 6 ft NAVD88 · about 0.9 ft
+     above the ground (0.4 ft below to 3.5 ft above, along the wall)"; a
+     warning "Top is below the ground in places" when the top is lower than
+     the highest ground point.
+  2b. Measuring points of a wall: the wall sits on the shoreline part
+     nearest its midpoint; the points of that part whose position along it
+     lies between the positions of the wall's two ends (no distance band).
+     With none, the nearest point within 500 m. `build_shore_ground.py` now
+     records each point's position along its line (ground values
+     identical). Old rule (points within 15 m, D-222) versus new, top 6 ft
+     (`seawall_example_checks.json`):
+
+     | Wall | Points old / new | Median ground old / new (ft) | Height above ground old / new (ft) |
+     |---|---|---|---|
+     | Old Example 1 (ocean front) | 9 / 8 | 7.49 / 7.17 | -1.49 / -1.17 |
+     | New Example 1 (top 7 ft) | 10 / 8 | 4.47 / 5.05 | 2.53 / 1.95 |
+     | S1 Miami Shores | 10 / 8 | 3.98 / 4.00 | 2.02 / 2.00 |
+     | S2 Miami Beach | 10 / 8 | 2.09 / 1.95 | 3.91 / 4.05 |
+     | S3 Unincorporated | 9 / 8 | 3.97 / 4.16 | 2.03 / 1.84 |
+     | S4 Miami | 10 / 9 | 0.20 / 0.20 | 5.80 / 5.80 |
+     | S5 North Miami | 10 / 8 | 4.63 / 4.92 | 1.37 / 1.08 |
+     | S6 Key Biscayne | 9 / 8 | 4.04 / 4.08 | 1.96 / 1.92 |
+     | S7 Fisher Island | 9 / 9 | 5.03 / 5.03 | 0.97 / 0.97 |
+     | S8 Sunny Isles Beach | 10 / 8 | 5.96 / 5.96 | 0.04 / 0.04 |
+     | S9 North Bay Village | 10 / 8 | 4.65 / 4.79 | 1.35 / 1.21 |
+     | S10 Coral Gables | 10 / 8 | -0.50 / -0.50 | 6.50 / 6.50 |
+
+     The old rule took 1 or 2 extra points past the ends. For 9 of the 10
+     typical walls the typical height changes by 0.3 ft or less; the new
+     Example 1 changes by 0.58 ft. Old rule kept in vault M12 under
+     Previous versions.
+  3. Under the input: "Starts at 6 ft NAVD88, the minimum top height county
+     and City of Miami rules require for new seawalls." Tooltip (M12 §7a):
+     "Miami Beach requires 5.7 ft. Heights are measured from NAVD88, the
+     same reference as FEMA's flood levels. The same top is used along the
+     whole wall. About X ft above the ground here."
+  4. Example 1: Miami Beach bayfront near Maurice Gibb Park (25.7894,
+     -80.1447), 355 m from SCALER-0734 (funded seawall), 550 ft, top 7 ft:
+     $319,321 a year, 67 buildings, $2.01 per $1 at 7%; ground 5.05 ft
+     (8 points), about 1.9 ft above the ground (0.6 to 4.5 ft). Card note:
+     "Example uses 7 ft, 1 ft above the 6 ft minimum. At 6 ft this wall
+     returns $0.15 per $1." (6 ft: $23,618 a year, 38 buildings.)
+  5. Storm levels (highest FEMA coastal level at the buildings behind the
+     wall, ft NAVD88, median (range)) and the share of those buildings
+     where a top keeps the storm out:
+
+     | Storm | Example 1 (86 behind) | 6 ft | 7 ft | 8 ft | Bay stretch #1 (136 behind) | 6 ft | 7 ft | 8 ft |
+     |---|---|---|---|---|---|---|---|---|
+     | 10-year | 2.9 (2.4 to 2.9) | all | all | all | 2.9 (2.2 to 3.2) | all | all | all |
+     | 25-year | 3.2 (2.7 to 3.2) | all | all | all | 3.2 (2.5 to 3.5) | all | all | all |
+     | 50-year | 6.2 (5.7 to 6.2) | 4% | all | all | 6.1 (5.2 to 6.2) | 24% | all | all |
+     | 100-year | 7.0 (6.5 to 7.0) | none | 4% | all | 7.0 (6.0 to 7.0) | none | 24% | all |
+     | 500-year | 8.5 (8.0 to 8.5) | none | none | none | 8.4 (7.5 to 8.5) | none | none | 24% |
+
+     The jump from 6 to 7 ft is the 50-year storm (6.1 to 6.2 ft): a 6 ft
+     top keeps out only the 10- and 25-year storms (2.9 to 3.2 ft); 7 ft adds the 50-year storm everywhere;
+     8 ft adds the 100-year.
+  6. Height-based cost (report only, not applied). Sources read:
+     - City of Tampa, Palmetto Beach Seawall Feasibility Memo (19 Sep 2023,
+       pp. 42 to 43, 50): replacing 3,374 ft of seawall in kind (top 4.3 to
+       4.8 ft NAVD) $7,426,497; replacing with the top at 6 ft NAVD
+       $7,885,997; the difference ($459,500, $136 per ft of wall, +6.2%) is
+       mostly 400 more cubic yards of cap concrete at $1,000. So raising the top
+       1.2 to 1.7 ft added about 3.6% to 5.2% per foot of height.
+     - Aerts, J. C. J. H. (2018), A Review of Cost Estimates for Flood
+       Adaptation, Water 10(11), 1646, doi:10.3390/w10111646 (body text):
+       dike costs are reported per km per metre raised (e.g. US sea dikes
+       $28.8 million/km; Netherlands $19.3 to 27.2 million/km per m
+       raised), a 7 m T-wall $31 million/km, bulkheads $12.7 to 51.9
+       million/km; it notes costs "may increase non-linearly with
+       increasing dike heights".
+     - Not readable: USACE NLSP levee cost brochure (Nov 2023, HTTP 403);
+       North Bay Village Ord. 2021-006 (file too large). Miami Beach
+       Stormwater Master Plan Appendix 10 (AECOM) lists seawalls only
+       bundled in outfall structures, with no cost by height.
+     Proposed rule: cost per foot = $3,500 x (1 + 0.04 x (top - 6 ft)),
+     i.e. +4% per foot of top above the 6 ft minimum (Tampa), valid for
+     raises of about 1 to 2 ft; taller walls likely cost more than this
+     (Aerts). Example 1 at 7 ft: cost $2,002,000, $1.93 per $1 (was $2.01).
+  7. "Show measuring points" switch (off by default) under the input: the
+     points from zoom 12, coloured by ground (blue below 0 ft to red above
+     7 ft), ground on hover ("Measuring point: ground X ft NAVD88").
+  8. Data check (`part1_projects.csv`, 54 typed seawall): not seawall
+     projects: SCALER-0895 (pump stations; seawall replacement a part),
+     SCALER-1099 (canal floodwall inside a drainage project), SCALER-1358
+     (bridge and plaza connector), SCALER-1010 (floating docks replacing
+     seawalls), SCALER-0473 (natural shoreline, resurfacing, landscaping).
+     Seawall plus large other work (cost not seawall only): 0056, 0061,
+     0494, 0509, 0514, 0517, 0566, 0568, 0599, 0618, 0857, 0972, 1578,
+     1598. Database not changed.
+  9. Parity: the fixture records Python's ground along every wall; the
+     browser picks the same points with the same median, lowest and
+     highest ground on all 89 runs, and the same damage and counts. 212
+     tests pass; lint clean. Reports: a dated note at the top of
+     `admin_what_if_part1.md`, `admin_what_if_part2.md`,
+     `seawall_waterway_rule.md`, `typical_projects_part2.md`, and the tool
+     description in part 2.
+- Decision: Adopted (items 1 to 5, 7 to 9); item 6 proposed only.
+- Reason: The user's decisions; matches how seawalls are regulated and
+  built.
+- Evidence: as above; `seawall_example_checks.py`, `bay_example_scan.py`,
+  WebKit dev view (input, presets, card text, note, warning, 148 measuring
+  points shown at Example 1).
+- Found on the way: D-222's height-above-ground input and
+  `seawall_above_ground()` are removed; Module C's example output now
+  reports ground along the wall instead.
+- To deploy: upload `shore_ground.json` (now with line, position, lon/lat),
+  `manifest.json` and `examples.json` before the code goes live.
+- Affects: `module_c_projects.py`, `module_config.json`,
+  `build_shore_ground.py`, `export_what_if.py`, `what_if_parity_fixture.py`,
+  `bay_example_scan.py`, new `seawall_example_checks.py`;
+  `whatIfEngine.js`, `whatIfMap.js`, `whatIfMap.html`, `whatIfMap.css`,
+  tests; 4 reports.
+
+### D-228. Seawall cost per foot from public Miami-Dade and Broward projects (proposal, tool unchanged)
+
+- Date: 1 Dec 2026. Status: Analysis done; proposal waiting for the user.
+  Decided by: the user (rejected the one-project "+4% per foot" height rule
+  of D-227; asked for a dataset of public projects).
+- What happened: The tool uses $3,500 per foot of seawall at any height,
+  from 2 to 3 SCALE-R projects (Part 1). D-227's height rule rested on one
+  Tampa project and was rejected.
+- What is wrong: The cost base was thin and not documented project by
+  project.
+- How we are fixing it: `data/reference/seawall_cost_projects.csv`: 32
+  rows, each with source URL, cost year, length, cost and what it covers,
+  scope (seawall only, bundled, repair, design only, port, mis-typed) and
+  the reason it is in or out of the estimate. Sources: all 9 Florida Senate
+  Local Funding Initiative Request indexes FY2018-19 to FY2026-27 (51
+  seawall or bulkhead requests statewide, 19 in Miami-Dade or Broward, PDFs
+  read); Florida House Appropriation Project Request indexes 2023 to 2026
+  (all Miami-Dade and Broward ones repeat Senate requests); City of Miami
+  and Miami Beach project pages; news reports of Fort Lauderdale awards;
+  a FIND application; the SCALE-R database after removing the 5 mis-typed
+  and 14 bundled seawall records (of the other 35, 2 state a length).
+  Estimate: rows that are seawall only, replacement or new, with a stated
+  length and cost. Costs to 2025 dollars with annual CPI-U (D-144), price
+  year = year the cost was stated. `seawall_cost_estimate.py`.
+- Decision: None yet. Proposed default and range below; the tool is not
+  changed until the user confirms.
+- Reason: The user's instruction.
+- Evidence (`seawall_cost_summary.json`):
+  - Estimate, n = 5: median $3,489 per foot (2025 dollars), 25th to 75th
+    percentile $2,801 to $5,037 (range $2,747 to $13,758): Miami Beach
+    Collins Ave 424 ft $2,747 (2.1 to 5.7 ft NAVD); Kristi House 550 ft
+    $2,801 (with rock revetment); Bay Harbor Islands 75 ft $3,489; Fort
+    Lauderdale Cordova Road 1,000 ft $5,037; Sunny Isles Bella Vista 192
+    ft $13,758.
+  - Sensitivity: adding the 3 repairs and renovations, n = 8, median
+    $3,145 ($2,258 to $3,922); adding bundled construction projects
+    (docks, baywalks, drainage), n = 10, median $6,327 ($4,222 to
+    $10,131).
+  - Height test: not run. Only 1 estimate project states its new top (and
+    the height raised); the rule needs at least 20.
+  - Proposal: default $3,489 per foot (practically the current $3,500),
+    low $2,801, high $5,037.
+- Found on the way: Resilient Florida award lists and several city pages
+  give costs without lengths (Indian Creek Drive $4.34M, Shorecrest
+  $3.69M, Hendricks Isle $1.5M, Aventura 2), so they cannot give a cost
+  per foot. Fort Lauderdale's Seawall Master Plan 2024 and city pages
+  refuse automated access; it may hold many more projects. Two Fort
+  Lauderdale requests (FY2018-19 and FY2019-20, both 1,000 ft, $4.0M) are
+  probably one project; only the 2019 one is used. Port bulkheads
+  ($7,400 to $12,200 per foot) are a different structure and excluded.
+- Affects: new `data/reference/seawall_cost_projects.csv`,
+  `scripts/benefit/seawall_cost_estimate.py`, `scripts/common/paths.py`.
+
+### D-229. County summary grid (1 km) on the What-If map before buildings appear
+
+- Date: 1 Dec 2026. Status: Done on branch `whatif-grid` (off
+  `wall-height-above-ground`), not pushed or deployed. Decided by: the user
+  (1 km after comparing 500 m and 1 km; shown by default; hover and click
+  content; fade from zoom 12 to 13; a published small-count rule;
+  quantile colour classes; legend line); Claude Code (method details).
+- What happened: Below zoom 13 the map showed no buildings and, only under
+  "Show why", the 2 km download tiles coloured by damage, with no numbers,
+  no fade and no small-count rule. Buildings switched on at zoom 13.
+- What is wrong: At county zoom the default map said nothing about where
+  damage is, and the 2 km tiles were a storage unit, not a designed summary.
+- How we are fixing it:
+  1. Grid: 1 km squares on the UTM 17N grid (EPSG:26917). 1 km divides the
+     2 km tiles, so each square lies in one tile. Compared with 500 m
+     (`outputs/what_if_grid_compare.{png,json}`): at the opening zoom 9.6 a
+     1 km square is about 11 px wide (500 m: about 5.5 px; 78,271.5 m x
+     cos 25.7 deg / 2^9.6 = 91 m per px); median 215 flooding buildings per
+     shown square (500 m: 83); 285 of 1,401 squares fall under the
+     small-count rule (500 m: 1,198 of 4,449), holding 1,008 flooding
+     buildings (500 m: 4,360).
+  2. Per square, precomputed in Python (`scripts/benefit/what_if_grid.py`,
+     same Module A levels, Module B damage and wet rule as the export; one
+     building per NSI point, D-218): all buildings, flooding buildings
+     (water above the ground in at least one of the five storms) and
+     records, night residents in flooding records, yearly damage low,
+     middle and high, buildings wet in the 100-year storm. Damage per
+     flooding building = middle / flooding buildings. Written to
+     `outputs/admin_data/what_if/grid.json` (0.36 MB, private admin
+     bucket, D-095).
+  3. Small counts: CDC WONDER (Underlying Cause of Death help page, read
+     1 Dec 2026): "Statistics representing fewer than ten persons (0-9) are
+     suppressed." Applied to buildings: a square with 1 to 9 flooding
+     buildings is grey, labelled "Few buildings", with no numbers. In shown
+     squares residents or 100-year counts of 1 to 9 read "fewer than 10"
+     (and the 100-year share is hidden then). Hidden: 285 squares, 1,008
+     flooding buildings (0.29%), 5,692 residents (0.31%), $8.4M of $549.6M
+     a year middle case (1.5%). The CMS cell size policy (1 to 10) was the
+     first choice but its HHS page refused access, so it is not cited.
+  4. Colour: five classes at the quintiles of middle yearly damage over the
+     1,116 shown squares ($30,534, $154,491, $363,664, $782,664), rounded
+     to two significant figures for the legend: under $31k, $31k to $150k,
+     $150k to $360k, $360k to $780k, $780k or more (225, 217, 224, 226, 224
+     squares). Legend line: "Each square summarises the buildings inside
+     it: average yearly flood damage today."
+  5. Display: hover "$280k a year · 101 flooding buildings · 204 residents";
+     click (tap on phones) shows damage with range, flooding buildings of
+     all, damage per flooding building, residents, share flooding in the
+     100-year storm. Squares fade out from zoom 12 to 13 while buildings
+     fade in (buildings now load from zoom 12; tile cap 36 -> 200 because
+     zoom 12 on a 1920 x 1080 screen spans about 33 x 19 km, up to 18 x 11
+     = 198 tiles). On phones the details open below the tap in the top half
+     of the screen so they stay clear of the toolbar.
+  6. Parity: `whatIfGridParity.test.js` rebuilds every square from the
+     tiles: flooding buildings, records, 100-year buildings and the
+     small-count flag match exactly; damage and residents within float
+     rounding; all buildings within 2 per square (92 of 1,401 squares differ
+     by 1 or 2, county total by 1) because dry tiles keep only float32
+     lon/lat. Python assigns squares from the same float32 tile offsets the
+     browser reads (one flooding building sat within a fraction of a
+     millimetre of an edge).
+- Decision: Adopted.
+- Reason: The user's decisions; 1 km is readable at county zoom and keeps
+  fewer buildings hidden.
+- Evidence: county totals in the grid equal the tool's (348,094 flooding
+  buildings, 386,929 records, $549,617,788 a year). Checked in the dev build
+  (Chromium) at desktop width and 375 x 812: grid by default, hover, click,
+  few-building square, fade at 12.5 and 13.2. 214 tests pass, lint clean,
+  build clean. Not checked in Safari or on a real phone.
+- Update (1 Dec 2026, the user approved D-229 and asked for a smaller first
+  download at zoom 12): the map already loaded only tiles touching the
+  screen, so the fade now starts at zoom 12.5 (grid out, buildings in, both
+  ending at 13) and the tile cap is 120. Worst first download of building
+  tiles for one screen (sliding the screen over the county in 500 m steps,
+  tile sizes from the manifest):
+
+  | Start | 1920 x 1080 | 1440 x 900 | Phone 375 x 812 |
+  |---|---|---|---|
+  | Zoom 12 (first version) | 14.0 MB, 169 tiles | 11.9 MB, 122 tiles | 5.7 MB, 40 tiles |
+  | Zoom 12.5 (now) | 10.7 MB, 101 tiles | 8.5 MB, 70 tiles | 3.7 MB, 24 tiles |
+  | Zoom 13 (before D-229) | 7.4 MB, 60 tiles | 5.1 MB, 40 tiles | 2.5 MB, 15 tiles |
+
+  Before D-229 the cap was 36 tiles, below the 60 a 1920 x 1080 screen
+  needs at zoom 13, so large screens showed gaps. M14 now says the CDC rule
+  is about persons and is adapted here to buildings.
+- Merge with `main` (1 Dec 2026, the user asked; D-226 satellite view, PR
+  #12, merged into `whatif-grid` without rebasing): git conflicted only in
+  this file (both sides added entries at the end; D-226 now sits between
+  D-225 and D-227). `whatIfMap.js` merged without text conflicts but with
+  two clashes in behaviour, fixed: (1) the satellite switch set the grid's
+  opacity to a fixed 0.45 or 0.55, which would have removed the zoom fade;
+  now one helper keeps the fade with a peak of 0.7 on the map and 0.6 on
+  imagery (lower on imagery as D-226 intended; 0.6 chosen by eye); (2) on
+  imagery buildings get a white outline, which would have shown before the
+  dots fade in; the outline now fades in with them. Checked in the dev build
+  at desktop width and 375 x 812: satellite on and off at county zoom (grid
+  shown), in the fade (zoom 12.75) and at zoom 15.5 with Example 1, the
+  measuring points and Show why off; tap on a square with imagery on;
+  satellite button and legend do not overlap on the phone. 214 tests (both
+  parity suites ran), lint and build pass.
+- Affects: new `scripts/benefit/what_if_grid.py`,
+  `src/admin/viz/whatif/whatIfGrid.js`, `whatIfGridParity.test.js`;
+  `whatIfMap.js`, `whatIfMap.css`. New private file `grid.json` must be
+  uploaded to the admin bucket before deploy. Supersedes the 2 km grid
+  under "Show why". `whatif-satellite` (D-226) also edits `whatIfMap.js`.
+
+### D-230. Seawall cost in the tool: $3,489 per foot, with a low and high cost
+
+- Date: 1 Dec 2026. Status: Done on branch `whatif-grid`, not pushed or
+  deployed. Decided by: the user (adopts the D-228 proposal).
+- What happened: D-228 built a dataset of public seawall projects and
+  proposed a default and range; the tool still used $3,500 per foot with no
+  cost range.
+- What is wrong: The old default rested on 2 to 3 projects, and benefit per
+  dollar showed no cost uncertainty.
+- How we are fixing it:
+  1. Default $3,489 per foot (median of the 5 seawall-only replacement or
+     new projects with a stated length and cost, 2025 dollars, D-228); low
+     $2,801 and high $5,037 (25th and 75th percentiles). Same cost for every
+     height (only 1 project states its new top; a height test needs about
+     20).
+  2. Details, "Cost source": "$3,489 per foot of wall: median of 5 local
+     public seawall projects (2025 dollars); range $2,801 to $5,037 per foot
+     (25th to 75th percentile). Same cost for every height."
+  3. Details, new row "With the cost range": benefit per dollar at 7% with
+     the high and the low cost and middle damage. Shown only while the
+     cost is the typical one (not after the user types a cost).
+  4. About: costs from public seawall projects in Miami-Dade and Broward.
+- Decision: Adopted.
+- Reason: The user's decision; the estimate is documented project by
+  project (D-228, vault M13).
+- Evidence: Example 1 (Miami Beach bayfront, 550 ft, top 7 ft): cost
+  $1,920,092 (was $1,925,000); $2.02 per $1 at 7% (was $2.01); with the
+  cost range $1.40 to $2.51; low to high damage $1.05 to $10.32. Its card
+  note "At 6 ft this wall returns $0.15 per $1" still holds ($0.149).
+  What-If tests pass (engine test checks the three values).
+- Not changed: the Part 2 and analysis scripts (`typical_projects_part2.py`,
+  `bay_example_scan.py`, `closed_system_miami_beach.py`) still use $3,500
+  per foot, so reports made from them differ from the tool by 0.3% in cost.
+  Fort Lauderdale's Seawall Master Plan 2024 projects are to be added when
+  the user has downloaded it.
+- Affects: `src/admin/viz/whatif/whatIfEngine.js` (SETTINGS),
+  `whatIfMap.js`, `whatIfEngine.test.js`.

@@ -2,12 +2,13 @@ import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import {
   SETTINGS, benefitPerDollar, buildingId, elevate, explainBuilding, makeContext, picksForIds, pointLineDist, seawallReasons,
-  seawallTileKeys, snapToShore, tilesForBox, toUtm17, topHomes,
+  seawallTileKeys, snapToShore, tilesForBox, toUtm17, topHomes, wallGround,
 } from './whatIfEngine.js';
 import { REASON_STYLE, buildingType, cardHtml, facts, moneyShort, nearestWater, reasonSentence, shortSentence } from './whatIfExplain.js';
 import { loadJson, tileStore } from './whatIfData.js';
 import { markerList, projectsAfterExamples, setAside, tabChange } from './whatIfTabs.js';
 import { createTour } from './whatIfTour.js';
+import { FEW_COLOR, GRID_LEGEND, cellHtml, gridClasses, gridColor, gridGeo, hoverLine } from './whatIfGrid.js';
 
 mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN;
 
@@ -17,12 +18,18 @@ mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN;
 const FT = 0.3048;
 const SHORT_WALL_FT = 200;
 const MAX_SHORE_M = 500;
-const BUILDING_ZOOM = 13;
-const MAX_VIEW_TILES = 36;
+const BUILDING_ZOOM = 13;   // buildings fully shown; the 1 km summary grid is gone (D-229)
+const FADE_ZOOM = 12.5;     // from here the grid fades out and the buildings fade in; 12.5 not 12 cuts the worst first download from 14.0 to 10.7 MB (D-229)
+const MAX_VIEW_TILES = 120; // worst case at zoom 12.5 on a 1920 x 1080 screen: 101 tiles with buildings, 10.7 MB (D-229)
 const DAMAGE_STOPS = [[0, '#d9dde1'], [100, '#fdd49e'], [1000, '#fc8d59'], [10000, '#d7301f'], [50000, '#7f0000']];
 const STILL_FLOODS = '#a3acb4';
 const PROTECTED = '#1a7f4b';
 const EMPTY = { type: 'FeatureCollection', features: [] };
+// the 1 km grid fades out from FADE_ZOOM to BUILDING_ZOOM (D-229); peak opacity v (lower on satellite imagery, D-226)
+const gridFade = (v) => ['interpolate', ['linear'], ['zoom'], FADE_ZOOM, v, BUILDING_ZOOM, 0];
+const GRID_OPACITY = { map: 0.7, satellite: 0.6 };
+// buildings fade in over the same zooms (D-229)
+const fadeIn = (v) => ['interpolate', ['linear'], ['zoom'], FADE_ZOOM, 0, BUILDING_ZOOM, v];
 const HINT_KEY = 'whatif-hint-done';
 
 const fmt = (n) => (n == null || Number.isNaN(n) ? 'n/a' : Math.round(n).toLocaleString('en-US'));
@@ -38,8 +45,8 @@ function aboutHtml() {
     <div class="about-head"><h2>About this tool</h2><button type="button" class="btn small" id="about-close">Close</button></div>
     <ul class="about-list">
       <li><b>What it does:</b> place a seawall or raise homes, and see how much flood damage it prevents each year and whether that pays back its cost.</li>
-      <li><b>Data:</b> buildings from the national building inventory; storm water levels from FEMA's 2027 Miami-Dade flood study; costs from funded Miami-Dade seawalls and FEMA home-raising grants.</li>
-      <li><b>How projects work:</b> a seawall keeps sea water out up to its height, for buildings behind it whose nearest water is that shore, within 1 km. Raising a home lifts its first floor.</li>
+      <li><b>Data:</b> buildings from the national building inventory; storm water levels from FEMA's 2027 Miami-Dade flood study; costs from public seawall projects in Miami-Dade and Broward and FEMA home-raising grants.</li>
+      <li><b>How projects work:</b> a seawall keeps sea water out up to its top (in feet NAVD88, the same along the whole wall; the card says how tall that is above the ground, from USGS lidar), for buildings behind it whose nearest water is that shore, within 1 km. Raising a home lifts its first floor.</li>
       <li><b>Benefit per dollar:</b> damage prevented over the project's life (50 years for a wall, 30 for a home), discounted at 7% a year as FEMA does, divided by the cost. Above $1, it pays back.</li>
       <li><b>Main limits:</b> rainfall flooding is modelled only in two basins (C-8 and C-9); floor heights are mostly estimated; high-tide (king tide) flooding is not included.</li>
     </ul>
@@ -105,15 +112,16 @@ export function mount() {
     map.setPaintProperty('wi-buildings', 'circle-stroke-color', '#ffffff');
     map.setPaintProperty('wi-shore', 'line-color', satellite ? '#5fb4ff' : '#2f6db5');
     map.setPaintProperty('wi-basins-line', 'line-color', satellite ? '#9cc3ff' : '#3b6fb6');
-    map.setPaintProperty('wi-grid', 'fill-opacity', satellite ? 0.45 : 0.55);
+    map.setPaintProperty('wi-grid', 'fill-opacity', gridFade(satellite ? GRID_OPACITY.satellite : GRID_OPACITY.map));
   }
 
-  let man = null; let ctx = null; let store = null; let dryStore = null; let shoreUtm = []; let shoreLL = []; let examples = [];
+  let man = null; let ctx = null; let store = null; let dryStore = null; let shoreUtm = []; let shoreLL = []; let examples = []; let shoreGround = null; let grid = null; let gridPopup = null;
   let tool = null;
   let ownProjects = null; // the user's own projects, set aside while the Examples tab is open (D-213)
   let damageExpr = STILL_FLOODS;
   let emode = 'area';
   let why = false;
+  let showPoints = false;  // measuring points along the shoreline (D-227), off by default
   let showLinks = true;   // lines to nearest water on by default once Show why is on; drawn only for buildings behind the wall (D-217, D-220)
   const BEHIND_WALL = new Set(['protected', 'overtopped']);
   let drawing = null;           // {kind: 'wall' | 'area' | 'click', pts: [[lon, lat], ...]}
@@ -139,11 +147,12 @@ export function mount() {
   // ---------------------------------------------------------------- data
   const ready = (async () => {
     status('Loading the flood data…');
-    const [m, curves, shore, ex] = await Promise.all([
+    const [m, curves, shore, ex, sg, gr] = await Promise.all([
       loadJson('manifest.json'), loadJson('curves.json'), loadJson('shoreline.geojson'),
-      loadJson('examples.json').catch(() => []),
+      loadJson('examples.json').catch(() => []), loadJson('shore_ground.json'), loadJson('grid.json').catch(() => null),
     ]);
-    man = m; ctx = makeContext(m, curves); store = tileStore(m); dryStore = tileStore(m, undefined, m.dry_tiles); examples = ex;
+    grid = gr;
+    man = m; shoreGround = sg; ctx = makeContext(m, curves); store = tileStore(m); dryStore = tileStore(m, undefined, m.dry_tiles); examples = ex;
     shoreLL = shore.features.flatMap((f) => (f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates));
     shoreUtm = shoreLL.map((line) => line.map(([lo, la]) => toUtm17(lo, la)));
     status('');
@@ -160,10 +169,13 @@ export function mount() {
     try { geo = await ready; } catch { return; }
     if (removed) return;
     const basins = await loadJson('rain_basins.geojson').catch(() => EMPTY);
-    map.addSource('wi-grid', { type: 'geojson', data: gridGeo() });
+    map.addSource('wi-grid', { type: 'geojson', data: grid ? gridGeo(grid) : EMPTY });
     map.addSource('wi-buildings', { type: 'geojson', data: EMPTY });
     map.addSource('wi-dry', { type: 'geojson', data: EMPTY });
     map.addSource('wi-shore', { type: 'geojson', data: geo.shore });
+    // measuring points (D-227): ground read from USGS lidar every 20 m along the shoreline, off by default
+    map.addSource('wi-mpoints', { type: 'geojson', data: { type: 'FeatureCollection', features: shoreGround.lon.map((lo, i) => (
+      { type: 'Feature', properties: { g: shoreGround.ground[i] }, geometry: { type: 'Point', coordinates: [lo, shoreGround.lat[i]] } })) } });
     map.addSource('wi-basins', { type: 'geojson', data: basins });
     // one label per basin, at the middle of its largest part (polygon labels would repeat on every map tile)
     const labelPts = new Map();
@@ -183,21 +195,27 @@ export function mount() {
     map.addSource('wi-satellite', { type: 'raster', url: 'mapbox://mapbox.satellite', tileSize: 256 });
     map.addLayer({ id: 'wi-satellite', type: 'raster', source: 'wi-satellite', layout: { visibility: 'none' } });
     const damageColor = (prop) => ['step', ['get', prop], ...DAMAGE_STOPS.flatMap(([v, c], k) => (k === 0 ? [c] : [v, c]))];
+    // county summary grid (D-229): 1 km squares coloured by yearly damage, fading out as the buildings fade in
     map.addLayer({ id: 'wi-grid', type: 'fill', source: 'wi-grid', maxzoom: BUILDING_ZOOM,
-      paint: { 'fill-color': ['step', ['get', 'eyd'], '#f1f1ef', 1e4, '#fdd49e', 1e5, '#fc8d59', 1e6, '#d7301f', 5e6, '#7f0000'], 'fill-opacity': 0.55 } });
+      paint: { 'fill-color': grid ? gridColor(grid.breaks.rounded) : FEW_COLOR, 'fill-opacity': gridFade(GRID_OPACITY.map) } });
+    map.addLayer({ id: 'wi-grid-line', type: 'line', source: 'wi-grid', maxzoom: BUILDING_ZOOM,
+      paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.2, 12, 0.8], 'line-opacity': gridFade(0.8) } });
     map.addLayer({ id: 'wi-basins-fill', type: 'fill', source: 'wi-basins', paint: { 'fill-color': '#3b6fb6', 'fill-opacity': 0.04 } });
     map.addLayer({ id: 'wi-basins-line', type: 'line', source: 'wi-basins', paint: { 'line-color': '#3b6fb6', 'line-width': 1.6, 'line-dasharray': [3, 2] } });
     map.addLayer({ id: 'wi-basins-label', type: 'symbol', source: 'wi-basin-labels',
       layout: { 'text-field': ['concat', ['get', 'basin'], ' basin:\nrain flooding modelled'], 'text-size': 11, 'text-allow-overlap': false },
       paint: { 'text-color': '#2a5592', 'text-halo-color': '#fff', 'text-halo-width': 1.4 } });
     map.addLayer({ id: 'wi-shore', type: 'line', source: 'wi-shore', minzoom: 10, paint: { 'line-color': '#2f6db5', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 15, 2.5], 'line-opacity': 0.85 } });
+    map.addLayer({ id: 'wi-mpoints', type: 'circle', source: 'wi-mpoints', minzoom: 12, layout: { visibility: 'none' },
+      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2, 16, 4.5], 'circle-stroke-color': '#fff', 'circle-stroke-width': 0.8,
+        'circle-color': ['interpolate', ['linear'], ['get', 'g'], -2, '#2c7bb6', 0, '#abd9e9', 2, '#ffffbf', 4, '#fdae61', 7, '#d7191c'] } });
     // buildings the model expects water never to reach: faint hollow dots (D-200), under "Show why"
-    map.addLayer({ id: 'wi-dry', type: 'circle', source: 'wi-dry', minzoom: BUILDING_ZOOM,
+    map.addLayer({ id: 'wi-dry', type: 'circle', source: 'wi-dry', minzoom: FADE_ZOOM,
       paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 1.4, 16, 3, 18, 5.5], 'circle-color': '#ffffff',
-        'circle-stroke-color': '#9aa5ae', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 13, 0.6, 16, 1.2], 'circle-opacity': 0.9 } });
-    map.addLayer({ id: 'wi-buildings', type: 'circle', source: 'wi-buildings', minzoom: BUILDING_ZOOM,
+        'circle-stroke-color': '#9aa5ae', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 13, 0.6, 16, 1.2], 'circle-opacity': fadeIn(0.9), 'circle-stroke-opacity': fadeIn(1) } });
+    map.addLayer({ id: 'wi-buildings', type: 'circle', source: 'wi-buildings', minzoom: FADE_ZOOM,
       paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 1.8, 16, 4, 18, 7], 'circle-color': STILL_FLOODS,
-        'circle-stroke-width': 0, 'circle-opacity': 0.85 } });
+        'circle-stroke-width': 0, 'circle-opacity': fadeIn(0.85), 'circle-stroke-opacity': fadeIn(1) } });
 
     damageExpr = damageColor('eyd');
     // explanation layer (D-204): each flooding building near the selected wall coloured by its reason, and an optional
@@ -233,19 +251,38 @@ export function mount() {
     drawProjects();
   });
 
-  function gridGeo() {
-    if (!man) return EMPTY;
-    return { type: 'FeatureCollection', features: man.tiles.map((t) => (
-      { type: 'Feature', properties: { eyd: t.eyd_mid }, geometry: { type: 'Polygon', coordinates: [[...t.square, t.square[0]]] } })) };
+  /** "Top 6 ft NAVD88 · about 2.0 ft above the ground (1.2 to 3.4 ft along the wall)" (D-227). */
+  function heightText(p) {
+    const g = p.ground;
+    const top = `top ${p.crest} ft NAVD88`;
+    if (!g || g.how === 'none') return top;
+    const f = (v) => (Math.abs(v) < 0.05 ? '0' : v.toFixed(1));
+    const where = g.heightMedian >= 0 ? `about ${f(g.heightMedian)} ft above the ground` : `about ${f(-g.heightMedian)} ft below the ground`;
+    if (g.points < 2) return `${top} · ${where}`;
+    let range;
+    if (g.heightMax < 0) range = `${f(-g.heightMax)} to ${f(-g.heightMin)} ft below, along the wall`;   // below the ground everywhere
+    else if (g.heightMin < 0) range = `${f(-g.heightMin)} ft below to ${f(g.heightMax)} ft above, along the wall`;
+    else range = `${f(g.heightMin)} to ${f(g.heightMax)} ft along the wall`;
+    return `${top} · ${where} (${range})`;
+  }
+
+  /** The tooltip under the input ends with the height above the ground for the selected wall (M12 §7a). */
+  function crestTip(p) {
+    const base = "Miami Beach requires 5.7 ft. Heights are measured from NAVD88, the same reference as FEMA's flood levels. The same top is used along the whole wall.";
+    const g = p?.ground;
+    const here = g && g.how !== 'none'
+      ? ` About ${Math.abs(g.heightMedian).toFixed(1)} ft ${g.heightMedian >= 0 ? 'above' : 'below'} the ground here.` : '';
+    $('crest-tip').dataset.tip = base + here;
   }
 
   /** What the map shows: simple by default, everything else under "Show why" (D-208). */
   function applyLayers() {
     if (!mapReady) return;
     const vis = (id, on) => map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
-    for (const id of ['wi-grid', 'wi-dry', 'wi-basins-fill', 'wi-basins-line', 'wi-basins-label', 'wi-reason']) vis(id, why);
+    for (const id of ['wi-dry', 'wi-basins-fill', 'wi-basins-line', 'wi-basins-label', 'wi-reason']) vis(id, why);
     vis('wi-links', why && showLinks);
     vis('wi-shore', why || tool === 'seawall' || drawing?.kind === 'wall');
+    vis('wi-mpoints', showPoints);
     map.setPaintProperty('wi-buildings', 'circle-color', why ? damageExpr : STILL_FLOODS);
     renderLegend();
   }
@@ -274,7 +311,13 @@ export function mount() {
     if (hasWall) items.push('<div><span class="ln" style="border-top:3px solid #f47321"></span>Wall</div>');
     if (why || tool === 'seawall' || drawing?.kind === 'wall') items.push('<div><span class="ln" style="border-top:2.5px solid #2f6db5"></span>Coast: walls go here</div>');
     if (map.getZoom() < BUILDING_ZOOM) items.push('<div class="muted">Zoom in to see buildings</div>');
-    $('legend').innerHTML = `<label class="switch"><input type="checkbox" id="why" ${why ? 'checked' : ''}><span>Show why</span></label><div class="items">${items.join('')}</div>`;
+    $('legend').innerHTML = `<label class="switch"><input type="checkbox" id="why" ${why ? 'checked' : ''}><span>Show why</span></label>${gridLegend()}<div class="items">${items.join('')}</div>`;
+  }
+  /** The 1 km squares' key, while they are on screen (D-229). */
+  function gridLegend() {
+    if (!grid || map.getZoom() >= BUILDING_ZOOM) return '';
+    const rows = gridClasses(grid.breaks.rounded).map((c) => `<span><i style="background:${c.color}"></i>${c.label}</span>`).join('');
+    return `<div class="glegend"><p>${GRID_LEGEND}</p><div class="gclasses">${rows}<span><i style="background:${FEW_COLOR}"></i>Few buildings</span></div></div>`;
   }
   function setWhy(on) { why = on; applyLayers(); refreshBuildings(); drawProjects(); }
   $('legend').addEventListener('change', (e) => {
@@ -285,7 +328,7 @@ export function mount() {
   async function refreshBuildings() {
     if (!mapReady || !man) return;
     renderLegend();
-    if (map.getZoom() < BUILDING_ZOOM) return;
+    if (map.getZoom() < FADE_ZOOM) return;
     const b = map.getBounds();
     const [x0, y0] = toUtm17(b.getWest(), b.getSouth());
     const [x1, y1] = toUtm17(b.getEast(), b.getNorth());
@@ -352,6 +395,8 @@ export function mount() {
         p.line = snap ? snap.line : p.drawn;
         p.snapM = snap ? snap.movedM : null;
       }
+      // the input is the top in ft NAVD88, like the storm levels; how tall that is above the ground is shown only (D-227)
+      p.ground = wallGround(shoreGround, shoreUtm, p.line, man.seawall, p.crest);
       await store.ensure(seawallTileKeys(p.line, man));
       // the reason for every flooding building near the wall, same rule as Module C (D-204)
       const whyRes = seawallReasons(store.tiles, p.line, p.crest, ctx);
@@ -522,17 +567,27 @@ export function mount() {
     const r = p.res;
     const s = SETTINGS[p.kind];
     if (p.kind === 'elevation' && p.mode === 'area') $('n-homes').value = String(p.n);
-    if (p.kind === 'seawall') { $('crest').value = String(p.crest); $('crest-out').textContent = `${p.crest} ft`; }
+    if (p.kind === 'seawall') { $('crest').value = String(p.crest); $('crest-out').textContent = `${p.crest} ft`; crestTip(p); }
     else { $('raise').value = String(p.raise); $('raise-out').textContent = `${p.raise} ft`; }
     const b7 = benefitPerDollar(p.kind, r.avoided.mid, p.cost, SETTINGS.rates.main);
     const b3 = benefitPerDollar(p.kind, r.avoided.mid, p.cost, SETTINGS.rates.sensitivity);
     const b7lo = benefitPerDollar(p.kind, r.avoided.low, p.cost, SETTINGS.rates.main);
     const b7hi = benefitPerDollar(p.kind, r.avoided.high, p.cost, SETTINGS.rates.main);
+    // cost range (D-228): seawalls at the typical cost only; a higher cost gives a lower benefit per dollar
+    const costRange = p.kind === 'seawall' && !p.costEdited && s.unitCostLow
+      ? { lo: p.lengthFt * s.unitCostLow, hi: p.lengthFt * s.unitCostHigh } : null;
+    const b7cHi = costRange ? benefitPerDollar(p.kind, r.avoided.mid, costRange.lo, SETTINGS.rates.main) : NaN;
+    const b7cLo = costRange ? benefitPerDollar(p.kind, r.avoided.mid, costRange.hi, SETTINGS.rates.main) : NaN;
     const chips = [];
     const notes = [];
     let what;
     if (p.kind === 'seawall') {
-      what = `${fmt(p.lengthFt)} ft long, ${p.crest} ft high`;
+      what = `${fmt(p.lengthFt)} ft long · ${heightText(p)}`;
+      const g = p.ground;
+      if (g.how === 'none') chips.push(chip('info', 'Ground height not known here', 'No measuring point within 500 m of this wall, so its height above the ground is not shown. The flood test uses the top only.'));
+      else if (g.how === 'nearest_point') chips.push(chip('info', 'Ground height from nearby coast', `No measuring point between the wall's ends; the nearest one (within 500 m) is used: ${g.groundMedian.toFixed(1)} ft NAVD88.`));
+      if (g.belowGroundSomewhere) chips.push(chip('warn', 'Top is below the ground in places', `Along part of this wall the ground is up to ${(-g.heightMin).toFixed(1)} ft higher than the top, so the wall adds nothing there.`));
+
       if (p.lengthFt < SHORT_WALL_FT) chips.push(chip('warn', 'Short wall: result may be too high', 'Under 200 ft. Water going around the ends of the wall is not modelled, so the result is likely too high.'));
       if (p.snapM == null && p.shoreM > MAX_SHORE_M) {
         chips.push(chip('warn', 'Too far from the coast to value', `This line is ${(p.shoreM / 1000).toFixed(1)} km from FEMA's coastal shoreline (the blue line along the bay and ocean). FEMA's coastal study does not cover the water here (a river, canal or lake), so the model cannot value this wall.`));
@@ -553,12 +608,15 @@ export function mount() {
     }
     const areaLine = p.kind === 'elevation' && p.mode === 'area' && p.available
       ? `<p class="line">The ${p.homes === 1 ? 'most damaged' : `${fmt(p.homes)} most damaged`} of ${plural(p.available, 'flooding home', 'flooding homes')} here.${p.homes < p.available ? ` <button type="button" class="linkbtn" id="raise-all">Raise all ${fmt(p.available)}</button>` : ''}</p>` : '';
-    const unit = p.kind === 'seawall' ? `$${SETTINGS.seawall.unitCost.toLocaleString('en-US')} per foot of wall (median of funded Miami-Dade seawalls)` : `$${SETTINGS.elevation.unitCost.toLocaleString('en-US')} per home (median FEMA home-raising grant in South Florida, 2025 dollars)`;
+    const usd = (v) => `$${v.toLocaleString('en-US')}`;
+    const unit = p.kind === 'seawall'
+      ? `${usd(s.unitCost)} per foot of wall: median of 5 local public seawall projects (2025 dollars); range ${usd(s.unitCostLow)} to ${usd(s.unitCostHigh)} per foot (25th to 75th percentile). Same cost for every height.` : `$${SETTINGS.elevation.unitCost.toLocaleString('en-US')} per home (median FEMA home-raising grant in South Florida, 2025 dollars)`;
     const good = b7 >= 1;
     const share = r.valueBasePublished > 0 ? r.valueChangePublished / r.valueBasePublished : 0;
     el.innerHTML = `
       <div class="rhead"><div><b>${esc(p.name)}</b><span class="muted"> · ${what}</span></div><button type="button" class="linkbtn" id="remove">Remove</button></div>
       <p class="headline">Prevents about <b>${money(r.avoided.mid)}</b> a year in flood damage</p>
+      ${p.note ? `<p class="exnote">${esc(p.note)}</p>` : ''}
       ${areaLine}
       <div class="three">
         <div><span class="n">${fmt(r.buildingsProtected)}</span><span class="l">buildings protected</span></div>
@@ -576,6 +634,7 @@ export function mount() {
           <tr><th>Damage today, these buildings</th><td>${money(r.before.mid)} a year</td></tr>
           <tr><th>Use records</th><td>${fmt(r.recordsProtected)} use records protected, ${fmt(r.recordsAffected)} checked. The national structure inventory splits a building with several uses (shops below flats, say) into one record per use at the same point; counts above are buildings, dollars add up every record (D-218).</td></tr>
           <tr><th>Back per $1 at 7%</th><td>${ratio(b7)} (FEMA rate since 2025; ${ratio(b7lo)} to ${ratio(b7hi)} low to high)</td></tr>
+          ${costRange ? `<tr><th>With the cost range</th><td>${ratio(b7cLo)} to ${ratio(b7cHi)} at 7% (cost ${money(costRange.hi)} to ${money(costRange.lo)}, middle damage)</td></tr>` : ''}
           <tr><th>Back per $1 at 3.1%</th><td>${ratio(b3)} (FEMA rate in 2023 and 2024, shown for comparison)</td></tr>
           <tr><th>Project life</th><td>${s.life} years (FEMA)${s.maint ? `; upkeep ${s.maint * 100}% of the cost a year <span class="tag asm">assumed</span>` : '; no upkeep'}</td></tr>
           <tr><th>Cost source</th><td>${unit} <span class="tag asm">assumed</span>${p.costEdited ? ' <button type="button" class="linkbtn" id="cost-reset">Use the typical cost</button>' : ''}</td></tr>
@@ -667,7 +726,7 @@ export function mount() {
     ownProjects = setAside(projects, ownProjects);
     projects.length = 0;
     for (const e of examples) {
-      if (e.kind === 'seawall') newProject('seawall', { example: true, name: e.label, line: e.line, drawn: e.line, onShore: true, snapM: 0, crest: e.crest_ft });
+      if (e.kind === 'seawall') newProject('seawall', { example: true, name: e.label, line: e.line, drawn: e.line, onShore: true, snapM: 0, crest: e.crest_ft, note: e.note });
       else newProject('elevation', { example: true, name: e.label, mode: 'ids', fd_ids: e.fd_ids, tiles: e.tiles, raise: e.raise_ft });
     }
     await Promise.all(projects.map((p) => compute(p)));
@@ -691,7 +750,13 @@ export function mount() {
     const t = e.target;
     if (t.closest('[data-tool]')) setTool(t.closest('[data-tool]').dataset.tool);
     else if (t.closest('[data-emode]')) { emode = t.closest('[data-emode]').dataset.emode; cancelDrawing(); renderElevHelp(); }
-    else if (t.id === 'wall-draw') startDrawing('wall');
+    else if (t.closest('[data-top]')) {
+      // rule heights (D-227): Miami Beach 5.7 ft, City of Miami and county 6.0 ft
+      const v = Number(t.closest('[data-top]').dataset.top);
+      $('crest').value = String(v); $('crest-out').textContent = `${v} ft`;
+      const p = projects[sel];
+      if (p?.kind === 'seawall') { p.crest = v; update(p); }
+    } else if (t.id === 'wall-draw') startDrawing('wall');
     else if (t.id === 'elev-draw') startDrawing(emode === 'area' ? 'area' : 'click');
     else if (t.id === 'wall-finish' || t.id === 'elev-finish') { if (drawing) finishDrawing(); else cancelDrawing(); }
     else if (t.id === 'about-btn') toggleAbout();
@@ -713,6 +778,7 @@ export function mount() {
     const t = e.target;
     const p = projects[sel];
     if (t.id === 'crest') { $('crest-out').textContent = `${Number(t.value)} ft`; if (p?.kind === 'seawall') { p.crest = Number(t.value); update(p); } }
+    if (t.id === 'mpoints') { showPoints = t.checked; applyLayers(); }
     if (t.id === 'raise') { $('raise-out').textContent = `${t.value} ft`; if (p?.kind === 'elevation') { p.raise = Number(t.value); update(p); } }
     if (t.id === 'n-homes' && p?.kind === 'elevation' && p.mode === 'area') { p.n = Math.max(1, Math.round(Number(t.value) || 1)); update(p); }
   }
@@ -783,7 +849,15 @@ export function mount() {
     if (b) { cardPopup.remove(); showDry(b, e.lngLat); return; }
     cardPopup.remove();
     const a = map.queryRenderedFeatures(e.point, { layers: ['wi-areas-fill'] })[0];
-    if (a && a.properties.k != null) { sel = Number(a.properties.k); drawProjects(); renderResults(); }
+    if (a && a.properties.k != null) { sel = Number(a.properties.k); drawProjects(); renderResults(); return; }
+    const g = grid && map.getZoom() < BUILDING_ZOOM && map.queryRenderedFeatures(e.point, { layers: ['wi-grid'] })[0];
+    if (g) {
+      // below the tap in the top half of the screen, so it does not slide under the toolbar on phones
+      popup.remove(); if (gridPopup) gridPopup.remove();
+      const anchor = e.point.y < map.getContainer().clientHeight / 2 ? 'top' : 'bottom';
+      gridPopup = new mapboxgl.Popup({ anchor, closeButton: true, closeOnClick: true, className: 'tip', offset: 10, maxWidth: '280px' })
+        .setLngLat(e.lngLat).setHTML(cellHtml(grid.cells[g.properties.id], grid.few_min)).addTo(map);
+    }
   });
 
   // ---------------------------------------------------------------- building cards (D-204, short layout D-208)
@@ -934,11 +1008,23 @@ export function mount() {
     map.on('mouseenter', l, () => { if (!drawing && !drag) map.getCanvas().style.cursor = 'grab'; });
     map.on('mouseleave', l, () => { if (!drawing && !drag) map.getCanvas().style.cursor = ''; });
   }
+  map.on('mousemove', 'wi-mpoints', (e) => {
+    if (drag) return;
+    popup.setLngLat(e.lngLat).setHTML(`Measuring point: ground <b>${Number(e.features[0].properties.g).toFixed(1)} ft</b> NAVD88`).addTo(map);
+  });
+  map.on('mouseleave', 'wi-mpoints', () => popup.remove());
   map.on('mousemove', 'wi-buildings', (e) => {
     if (drag || infoPopup.isOpen()) return;
     popup.setLngLat(e.lngLat).setHTML(`Flood damage today: about <b>${money(e.features[0].properties.eyd)}</b> a year<br><span style="color:#6b7783">click for details</span>`).addTo(map);
   });
   map.on('mouseleave', 'wi-buildings', () => popup.remove());
+  // the 1 km squares (D-229): one line on hover; a building under the pointer wins while both are fading
+  map.on('mousemove', 'wi-grid', (e) => {
+    if (drag || drawing || infoPopup.isOpen() || gridPopup?.isOpen() || !grid) return;
+    if (map.getZoom() >= FADE_ZOOM && map.queryRenderedFeatures(e.point, { layers: ['wi-buildings'] }).length) return;
+    popup.setMaxWidth('none').setLngLat(e.lngLat).setHTML(`<span class="gline">${esc(hoverLine(grid.cells[e.features[0].properties.id], grid.few_min))}</span>`).addTo(map);
+  });
+  map.on('mouseleave', 'wi-grid', () => popup.remove().setMaxWidth('240px'));
 
   if (import.meta.env.DEV) {
     // for the timing check in the Part 2 report (drag measurement) and screenshots
@@ -1047,7 +1133,7 @@ export function mount() {
         before: async () => { cardPopup.remove(); openTool('seawall'); },
         target: () => $('tool-seawall') },
       { title: 'Your seawall',
-        text: 'The tour drew a wall on the Miami Beach coast, and its card is below. Drag <b>Wall height</b> and watch the damage prevented and the dollars back per $1 change at once.',
+        text: 'The tour drew a wall on the Miami Beach coast, and its card is below. Drag <b>Top of the wall</b> (or pick a city rule height) and watch the damage prevented and the dollars back per $1 change at once.',
         before: async () => { openTool('seawall'); await demoWall(); },
         target: () => $('crest')?.closest('label') },
       { title: 'Raise homes',

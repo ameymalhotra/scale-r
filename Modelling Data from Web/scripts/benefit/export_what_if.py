@@ -267,14 +267,43 @@ def check(A, B):
     return out
 
 
+def write_shore_ground():
+    """Measuring points along the coastal shoreline (D-222, D-227) for the height above ground shown with a wall: points
+    with a value, in the same order and rounding as module_c_projects.Model.shore, so the browser picks the same."""
+    d = pd.read_parquet(paths.SHORE_GROUND_PARQUET)
+    d = d[d.ground_ft_navd88.notna()]
+    from pyproj import Transformer as _T
+    lon, lat = _T.from_crs("EPSG:26917", "EPSG:4326", always_xy=True).transform(d.x_utm.to_numpy(), d.y_utm.to_numpy())
+    out = {"about": "Measuring points along the coastal shoreline: ground ft NAVD88, USGS 3DEP 1 m (NOAA 3 m outside the 3DEP "
+                    "tiles). line = shoreline part in shoreline.geojson order, s = metres along it. D-222, D-227.",
+           "crs": "EPSG:26917", "line": d.line.astype(int).tolist(), "s": d.s_m.round(2).tolist(),
+           "x": d.x_utm.round(2).tolist(), "y": d.y_utm.round(2).tolist(),
+           "lon": np.round(lon, 6).tolist(), "lat": np.round(lat, 6).tolist(), "ground": d.ground_ft_navd88.round(2).tolist()}
+    (OUT / "shore_ground.json").write_text(json.dumps(out, separators=(",", ":")))
+    return len(d)
+
+
+def patch_manifest():
+    """Add the shoreline ground file and the current seawall settings to an existing manifest (no full re-export)."""
+    man = json.loads((OUT / "manifest.json").read_text())
+    man["seawall"] = mb.CONFIG["projects"]["seawall"]
+    man["files"]["shore_ground"] = "shore_ground.json"
+    (OUT / "manifest.json").write_text(json.dumps(man, separators=(",", ":")))
+
+
 def main():
     global P
+    if "--shore-only" in sys.argv:          # D-222: only the shoreline ground file and the manifest settings
+        print(f"{write_shore_ground():,} shoreline stations written")
+        patch_manifest()
+        return
     P = Progress("admin what-if export")
     OUT.mkdir(parents=True, exist_ok=True)
     A, B, occs, founds, tiles, raw_total, dry_tiles, water_names = build()
     ncur = write_curves()
     P.start("shoreline and rain basin outlines")
     write_geo()
+    write_shore_ground()
     P.end()
     import module_d_value_tax as md
     pub = md.published_coefficients()
@@ -289,7 +318,7 @@ def main():
            "lists": {"occtype": occs, "found_type": founds, "segment": ["none", "single_family", "condo"], "water_name": water_names},
            "property_value_published_miami": {s: {"beta_per_rate_unit": v["beta_miami"]} for s, v in pub.items()},
            "files": {"curves": "curves.json", "overview": "overview.bin.gz", "shoreline": "shoreline.geojson",
-                     "rain_basins": "rain_basins.geojson"},
+                     "rain_basins": "rain_basins.geojson", "shore_ground": "shore_ground.json"},
            "tiles": tiles, "dry_tiles": dry_tiles}
     (OUT / "manifest.json").write_text(json.dumps(man, separators=(",", ":")))
     chk = check(A, B)

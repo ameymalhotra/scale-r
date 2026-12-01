@@ -5,19 +5,21 @@
  *  2. Projects: every Part 2 run in parity_fixture.json (Python Module C), damage avoided within 1%
  *     (within $1 where Python gives $0).
  *  3. Building counts (D-218): physical buildings (records at the same NSI point) must match Python exactly.
+ *  4. Ground along each wall (D-227): the measuring points between the wall's ends, their median, lowest and
+ *     highest ground must match Python exactly.
  * Needs the private export in "Modelling Data from Web/outputs/admin_data/what_if/" (git-ignored, D-095).
  * Where it is missing the tests are skipped, not failed.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { buildingId, computeRows, elevate, makeContext, picksForIds, readTile, seawall, seawallReasons } from './whatIfEngine.js';
+import { buildingId, computeRows, elevate, makeContext, picksForIds, readTile, seawall, seawallReasons, toUtm17, wallGround } from './whatIfEngine.js';
 
 const DIR = path.resolve(__dirname, '../../../../Modelling Data from Web/outputs/admin_data/what_if');
 const HAVE = existsSync(path.join(DIR, 'manifest.json')) && existsSync(path.join(DIR, 'parity_fixture.json'));
 const d = HAVE ? describe : describe.skip;
 
-let man; let ctx; let tiles; let fixture;
+let man; let ctx; let tiles; let fixture; let shore; let shoreUtm;
 
 function load() {
   if (tiles) return;
@@ -29,7 +31,13 @@ function load() {
     tiles.set(`${t.ix}_${t.iy}`, readTile(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)));
   }
   fixture = JSON.parse(readFileSync(path.join(DIR, 'parity_fixture.json'), 'utf8'));
+  shore = JSON.parse(readFileSync(path.join(DIR, 'shore_ground.json'), 'utf8'));
+  const gj = JSON.parse(readFileSync(path.join(DIR, 'shoreline.geojson'), 'utf8'));
+  shoreUtm = gj.features.flatMap((f) => (f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates))
+    .map((line) => line.map(([lo, la]) => toUtm17(lo, la)));
 }
+
+const crestOf = (run) => run.crest_ft;
 
 d('What-If engine parity with Python', () => {
   it('reproduces expected yearly damage today for every exported building', () => {
@@ -57,7 +65,7 @@ d('What-If engine parity with Python', () => {
     let largest = 0;
     for (const run of fixture.runs) {
       const res = run.kind === 'seawall'
-        ? seawall(tiles, run.line, run.crest_ft, ctx)
+        ? seawall(tiles, run.line, crestOf(run), ctx)
         : elevate(tiles, picksForIds(tiles, run.fd_ids), run.raise_ft, ctx);
       for (const k of ['low', 'mid', 'high']) {
         const py = run.avoided[k];
@@ -77,12 +85,29 @@ d('What-If engine parity with Python', () => {
     writeFileSync(path.join(DIR, 'parity_result.json'), JSON.stringify({ runs: fixture.runs.length, largest_relative: largest, rows: report }, null, 1));
   });
 
+  it('picks the same measuring points along every wall as Python (D-227)', () => {
+    load();
+    const runs = fixture.runs.filter((r) => r.kind === 'seawall');
+    for (const run of runs) {
+      const py = run.ground_python;
+      const js = wallGround(shore, shoreUtm, run.line, man.seawall, run.crest_ft);
+      expect(js.how, `${run.id}: how`).toBe(py.how);
+      expect(js.points, `${run.id}: points`).toBe(py.points);
+      if (py.points) {
+        expect(Math.abs(js.groundMedian - py.ground_median), `${run.id}: median`).toBeLessThan(1e-9);
+        expect(Math.abs(js.groundMin - py.ground_min), `${run.id}: lowest`).toBeLessThan(1e-9);
+        expect(Math.abs(js.groundMax - py.ground_max), `${run.id}: highest`).toBeLessThan(1e-9);
+        expect(js.belowGroundSomewhere, `${run.id}: below ground`).toBe(py.top_below_ground_somewhere);
+      }
+    }
+  });
+
   it('gives every building near each Part 2 wall the same reason as Python (D-204)', () => {
     load();
     let checked = 0;
     const mismatches = [];
     for (const run of fixture.runs.filter((r) => r.kind === 'seawall')) {
-      const { items, counts } = seawallReasons(tiles, run.line, run.crest_ft, ctx);
+      const { items, counts } = seawallReasons(tiles, run.line, crestOf(run), ctx);
       for (const [reason, n] of Object.entries(run.building_reason_counts)) {
         if (counts[reason] !== n) mismatches.push(`${run.id}: ${reason} buildings Python ${n}, browser ${counts[reason]}`);
       }

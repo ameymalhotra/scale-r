@@ -5,6 +5,20 @@ Benefit simulator. 17 Nov 2026. Branch `admin-what-if`. Scripts
 in `outputs/benefit/typical_projects/D202_*.csv` and `D202_summary.json`
 (before: `outputs/benefit/typical_projects/before_D202/`).
 
+> **Update, 1 Dec 2026 (D-222 to D-227; not yet live).** In the What-If tool a
+> seawall is set by the **top of the wall in ft NAVD88**, the same along the
+> whole wall (default 6 ft, the minimum top that county and City of Miami
+> rules require for new seawalls; presets 5.7 ft Miami Beach and 6.0 ft). The
+> card also shows how tall that is above the ground: the median and range of
+> the USGS 3DEP ground at the measuring points (every 20 m along FEMA's
+> coastal shoreline) between the wall's two ends. Example 1 is now a Miami
+> Beach bayfront stretch near Maurice Gibb Park, 355 m from a funded seawall
+> (SCALER-0734), at a 7 ft top: $319,321 a year, 67 buildings, $2.01 per $1
+> at 7% ($0.15 at 6 ft). Part 2 runs keep their NAVD88 tops and are unchanged
+> (D-223).
+> How high the typical 6 ft top stands above the ground at each placement is
+> in D-223 (0 to 6.5 ft; below the beach on the ocean-front scan stretch).
+
 ## Sources
 
 | Source | What we used | Date of data | How we got it |

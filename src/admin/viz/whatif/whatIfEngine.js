@@ -222,6 +222,83 @@ export function pointLineDist(x, y, line) {
   return Math.sqrt(best);
 }
 
+/** Position along a polyline (UTM) of the closest point to (x, y), in metres from its start (shapely project). */
+export function alongLine(line, x, y) {
+  let best = Infinity; let at = 0; let cum = 0;
+  for (let k = 0; k + 1 < line.length; k += 1) {
+    const [ax, ay] = line[k]; const [bx, by] = line[k + 1];
+    const vx = bx - ax; const vy = by - ay;
+    const L2 = vx * vx + vy * vy;
+    const L = Math.sqrt(L2);
+    let u = L2 > 0 ? ((x - ax) * vx + (y - ay) * vy) / L2 : 0;
+    u = Math.max(0, Math.min(1, u));
+    const ex = ax + u * vx - x; const ey = ay + u * vy - y;
+    const d2 = ex * ex + ey * ey;
+    if (d2 < best) { best = d2; at = cum + u * L; }
+    cum += L;
+  }
+  return at;
+}
+
+/** The point halfway along a polyline (UTM). */
+function midpoint(line) {
+  const half = lineLength(line) / 2;
+  let cum = 0;
+  for (let k = 0; k + 1 < line.length; k += 1) {
+    const L = Math.hypot(line[k + 1][0] - line[k][0], line[k + 1][1] - line[k][1]);
+    if (cum + L >= half && L > 0) {
+      const u = (half - cum) / L;
+      return [line[k][0] + u * (line[k + 1][0] - line[k][0]), line[k][1] + u * (line[k + 1][1] - line[k][1])];
+    }
+    cum += L;
+  }
+  return line[line.length - 1];
+}
+
+/**
+ * Ground along a wall (Model.wall_ground, D-227). The wall sits on the shoreline part nearest its midpoint; the
+ * measuring points of that part whose position lies between the positions of the wall's two ends are the wall's
+ * points. With none, the nearest point within wall_ground_fallback_m. Only shown to the user: the flood test uses
+ * the top in ft NAVD88.
+ * @param {{line: number[], s: number[], x: number[], y: number[], ground: number[]}} shore shore_ground.json
+ * @param {[number, number][][]} shoreUtm shoreline parts in UTM, in shoreline.geojson order
+ * @param {[number, number][]} lineLonLat the wall
+ * @param {{wall_ground_fallback_m: number}} cfg manifest.seawall
+ * @param {number} [topFt] top of the wall, ft NAVD88
+ */
+export function wallGround(shore, shoreUtm, lineLonLat, cfg, topFt) {
+  const wall = lineLonLat.map(([lo, la]) => toUtm17(lo, la));
+  const [mx, my] = midpoint(wall);
+  let j = 0; let dj = Infinity;
+  shoreUtm.forEach((part, k) => { const d = pointLineDist(mx, my, part); if (d < dj) { dj = d; j = k; } });
+  const p0 = alongLine(shoreUtm[j], wall[0][0], wall[0][1]);
+  const p1 = alongLine(shoreUtm[j], wall[wall.length - 1][0], wall[wall.length - 1][1]);
+  const a = Math.min(p0, p1); const b = Math.max(p0, p1);
+  let g = [];
+  for (let i = 0; i < shore.s.length; i += 1) {
+    if (shore.line[i] === j && shore.s[i] >= a && shore.s[i] <= b) g.push(shore.ground[i]);
+  }
+  let how = 'between_wall_ends';
+  if (!g.length) {
+    let best = Infinity; let k = -1;
+    for (let i = 0; i < shore.x.length; i += 1) {
+      const d = Math.hypot(shore.x[i] - mx, shore.y[i] - my);
+      if (d < best) { best = d; k = i; }
+    }
+    if (best > cfg.wall_ground_fallback_m) return { points: 0, how: 'none', groundMedian: null, groundMin: null, groundMax: null };
+    g = [shore.ground[k]];
+    how = 'nearest_point';
+  }
+  g.sort((p, q) => p - q);
+  const m = g.length;
+  const out = { points: m, how, groundMedian: m % 2 ? g[(m - 1) / 2] : (g[m / 2 - 1] + g[m / 2]) / 2, groundMin: g[0], groundMax: g[m - 1], shorePart: j };
+  if (topFt != null) {
+    Object.assign(out, { heightMedian: topFt - out.groundMedian, heightMin: topFt - out.groundMax, heightMax: topFt - out.groundMin,
+      belowGroundSomewhere: topFt < out.groundMax });
+  }
+  return out;
+}
+
 export function lineLength(line) {
   let s = 0;
   for (let k = 0; k + 1 < line.length; k += 1) s += Math.hypot(line[k + 1][0] - line[k][0], line[k + 1][1] - line[k][1]);
@@ -455,7 +532,9 @@ export function topHomes(tiles, ring, n, ctx) {
 // ------------------------------------------------------------------ money
 
 export const SETTINGS = {
-  seawall: { life: 50, maint: 0.01, unitCost: 3500, unit: 'ft' },
+  // seawall cost (D-228): median of 5 local public seawall-only projects, 2025 dollars; low and high are the 25th and
+  // 75th percentiles (seawall_cost_estimate.py); the same for every height (only 1 project states its new top)
+  seawall: { life: 50, maint: 0.01, unitCost: 3489, unitCostLow: 2801, unitCostHigh: 5037, unit: 'ft' },
   elevation: { life: 30, maint: 0, unitCost: 254000, unit: 'home' },
   rates: { main: 0.07, sensitivity: 0.031 },   // 7%: FEMA now; 3.1%: FEMA in 2023 and 2024 (D-210)
 };
