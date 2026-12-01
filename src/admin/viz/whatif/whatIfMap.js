@@ -8,6 +8,7 @@ import { REASON_STYLE, buildingType, cardHtml, facts, moneyShort, nearestWater, 
 import { loadJson, tileStore } from './whatIfData.js';
 import { markerList, projectsAfterExamples, setAside, tabChange } from './whatIfTabs.js';
 import { createTour } from './whatIfTour.js';
+import { FEW_COLOR, GRID_LEGEND, cellHtml, gridClasses, gridColor, gridGeo, hoverLine } from './whatIfGrid.js';
 
 mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN;
 
@@ -17,8 +18,9 @@ mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN;
 const FT = 0.3048;
 const SHORT_WALL_FT = 200;
 const MAX_SHORE_M = 500;
-const BUILDING_ZOOM = 13;
-const MAX_VIEW_TILES = 36;
+const BUILDING_ZOOM = 13;   // buildings fully shown; the 1 km summary grid is gone (D-229)
+const FADE_ZOOM = 12;       // from here the grid fades out and the buildings fade in (D-229)
+const MAX_VIEW_TILES = 200; // zoom 12 on a 1920 x 1080 screen spans about 33 x 19 km: up to 18 x 11 = 198 tiles of 2 km (D-229)
 const DAMAGE_STOPS = [[0, '#d9dde1'], [100, '#fdd49e'], [1000, '#fc8d59'], [10000, '#d7301f'], [50000, '#7f0000']];
 const STILL_FLOODS = '#a3acb4';
 const PROTECTED = '#1a7f4b';
@@ -71,7 +73,7 @@ export function mount() {
   });
   map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
 
-  let man = null; let ctx = null; let store = null; let dryStore = null; let shoreUtm = []; let shoreLL = []; let examples = []; let shoreGround = null;
+  let man = null; let ctx = null; let store = null; let dryStore = null; let shoreUtm = []; let shoreLL = []; let examples = []; let shoreGround = null; let grid = null; let gridPopup = null;
   let tool = null;
   let ownProjects = null; // the user's own projects, set aside while the Examples tab is open (D-213)
   let damageExpr = STILL_FLOODS;
@@ -103,10 +105,11 @@ export function mount() {
   // ---------------------------------------------------------------- data
   const ready = (async () => {
     status('Loading the flood data…');
-    const [m, curves, shore, ex, sg] = await Promise.all([
+    const [m, curves, shore, ex, sg, gr] = await Promise.all([
       loadJson('manifest.json'), loadJson('curves.json'), loadJson('shoreline.geojson'),
-      loadJson('examples.json').catch(() => []), loadJson('shore_ground.json'),
+      loadJson('examples.json').catch(() => []), loadJson('shore_ground.json'), loadJson('grid.json').catch(() => null),
     ]);
+    grid = gr;
     man = m; shoreGround = sg; ctx = makeContext(m, curves); store = tileStore(m); dryStore = tileStore(m, undefined, m.dry_tiles); examples = ex;
     shoreLL = shore.features.flatMap((f) => (f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates));
     shoreUtm = shoreLL.map((line) => line.map(([lo, la]) => toUtm17(lo, la)));
@@ -124,7 +127,7 @@ export function mount() {
     try { geo = await ready; } catch { return; }
     if (removed) return;
     const basins = await loadJson('rain_basins.geojson').catch(() => EMPTY);
-    map.addSource('wi-grid', { type: 'geojson', data: gridGeo() });
+    map.addSource('wi-grid', { type: 'geojson', data: grid ? gridGeo(grid) : EMPTY });
     map.addSource('wi-buildings', { type: 'geojson', data: EMPTY });
     map.addSource('wi-dry', { type: 'geojson', data: EMPTY });
     map.addSource('wi-shore', { type: 'geojson', data: geo.shore });
@@ -147,8 +150,12 @@ export function mount() {
       { type: 'Feature', properties: { basin }, geometry: { type: 'Point', coordinates: v.at } })) } });
     for (const s of ['wi-areas', 'wi-walls', 'wi-hit', 'wi-draft', 'wi-reason', 'wi-links']) map.addSource(s, { type: 'geojson', data: EMPTY });
     const damageColor = (prop) => ['step', ['get', prop], ...DAMAGE_STOPS.flatMap(([v, c], k) => (k === 0 ? [c] : [v, c]))];
+    // county summary grid (D-229): 1 km squares coloured by yearly damage, fading out as the buildings fade in
+    const gridFade = (v) => ['interpolate', ['linear'], ['zoom'], FADE_ZOOM, v, BUILDING_ZOOM, 0];
     map.addLayer({ id: 'wi-grid', type: 'fill', source: 'wi-grid', maxzoom: BUILDING_ZOOM,
-      paint: { 'fill-color': ['step', ['get', 'eyd'], '#f1f1ef', 1e4, '#fdd49e', 1e5, '#fc8d59', 1e6, '#d7301f', 5e6, '#7f0000'], 'fill-opacity': 0.55 } });
+      paint: { 'fill-color': grid ? gridColor(grid.breaks.rounded) : FEW_COLOR, 'fill-opacity': gridFade(0.7) } });
+    map.addLayer({ id: 'wi-grid-line', type: 'line', source: 'wi-grid', maxzoom: BUILDING_ZOOM,
+      paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.2, 12, 0.8], 'line-opacity': gridFade(0.8) } });
     map.addLayer({ id: 'wi-basins-fill', type: 'fill', source: 'wi-basins', paint: { 'fill-color': '#3b6fb6', 'fill-opacity': 0.04 } });
     map.addLayer({ id: 'wi-basins-line', type: 'line', source: 'wi-basins', paint: { 'line-color': '#3b6fb6', 'line-width': 1.6, 'line-dasharray': [3, 2] } });
     map.addLayer({ id: 'wi-basins-label', type: 'symbol', source: 'wi-basin-labels',
@@ -159,12 +166,13 @@ export function mount() {
       paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2, 16, 4.5], 'circle-stroke-color': '#fff', 'circle-stroke-width': 0.8,
         'circle-color': ['interpolate', ['linear'], ['get', 'g'], -2, '#2c7bb6', 0, '#abd9e9', 2, '#ffffbf', 4, '#fdae61', 7, '#d7191c'] } });
     // buildings the model expects water never to reach: faint hollow dots (D-200), under "Show why"
-    map.addLayer({ id: 'wi-dry', type: 'circle', source: 'wi-dry', minzoom: BUILDING_ZOOM,
+    const fadeIn = (v) => ['interpolate', ['linear'], ['zoom'], FADE_ZOOM, 0, BUILDING_ZOOM, v];
+    map.addLayer({ id: 'wi-dry', type: 'circle', source: 'wi-dry', minzoom: FADE_ZOOM,
       paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 1.4, 16, 3, 18, 5.5], 'circle-color': '#ffffff',
-        'circle-stroke-color': '#9aa5ae', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 13, 0.6, 16, 1.2], 'circle-opacity': 0.9 } });
-    map.addLayer({ id: 'wi-buildings', type: 'circle', source: 'wi-buildings', minzoom: BUILDING_ZOOM,
+        'circle-stroke-color': '#9aa5ae', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 13, 0.6, 16, 1.2], 'circle-opacity': fadeIn(0.9), 'circle-stroke-opacity': fadeIn(1) } });
+    map.addLayer({ id: 'wi-buildings', type: 'circle', source: 'wi-buildings', minzoom: FADE_ZOOM,
       paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 1.8, 16, 4, 18, 7], 'circle-color': STILL_FLOODS,
-        'circle-stroke-width': 0, 'circle-opacity': 0.85 } });
+        'circle-stroke-width': 0, 'circle-opacity': fadeIn(0.85) } });
 
     damageExpr = damageColor('eyd');
     // explanation layer (D-204): each flooding building near the selected wall coloured by its reason, and an optional
@@ -199,12 +207,6 @@ export function mount() {
     drawProjects();
   });
 
-  function gridGeo() {
-    if (!man) return EMPTY;
-    return { type: 'FeatureCollection', features: man.tiles.map((t) => (
-      { type: 'Feature', properties: { eyd: t.eyd_mid }, geometry: { type: 'Polygon', coordinates: [[...t.square, t.square[0]]] } })) };
-  }
-
   /** "Top 6 ft NAVD88 · about 2.0 ft above the ground (1.2 to 3.4 ft along the wall)" (D-227). */
   function heightText(p) {
     const g = p.ground;
@@ -231,7 +233,7 @@ export function mount() {
   function applyLayers() {
     if (!mapReady) return;
     const vis = (id, on) => map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
-    for (const id of ['wi-grid', 'wi-dry', 'wi-basins-fill', 'wi-basins-line', 'wi-basins-label', 'wi-reason']) vis(id, why);
+    for (const id of ['wi-dry', 'wi-basins-fill', 'wi-basins-line', 'wi-basins-label', 'wi-reason']) vis(id, why);
     vis('wi-links', why && showLinks);
     vis('wi-shore', why || tool === 'seawall' || drawing?.kind === 'wall');
     vis('wi-mpoints', showPoints);
@@ -263,7 +265,13 @@ export function mount() {
     if (hasWall) items.push('<div><span class="ln" style="border-top:3px solid #f47321"></span>Wall</div>');
     if (why || tool === 'seawall' || drawing?.kind === 'wall') items.push('<div><span class="ln" style="border-top:2.5px solid #2f6db5"></span>Coast: walls go here</div>');
     if (map.getZoom() < BUILDING_ZOOM) items.push('<div class="muted">Zoom in to see buildings</div>');
-    $('legend').innerHTML = `<label class="switch"><input type="checkbox" id="why" ${why ? 'checked' : ''}><span>Show why</span></label><div class="items">${items.join('')}</div>`;
+    $('legend').innerHTML = `<label class="switch"><input type="checkbox" id="why" ${why ? 'checked' : ''}><span>Show why</span></label>${gridLegend()}<div class="items">${items.join('')}</div>`;
+  }
+  /** The 1 km squares' key, while they are on screen (D-229). */
+  function gridLegend() {
+    if (!grid || map.getZoom() >= BUILDING_ZOOM) return '';
+    const rows = gridClasses(grid.breaks.rounded).map((c) => `<span><i style="background:${c.color}"></i>${c.label}</span>`).join('');
+    return `<div class="glegend"><p>${GRID_LEGEND}</p><div class="gclasses">${rows}<span><i style="background:${FEW_COLOR}"></i>Few buildings</span></div></div>`;
   }
   function setWhy(on) { why = on; applyLayers(); refreshBuildings(); drawProjects(); }
   $('legend').addEventListener('change', (e) => {
@@ -274,7 +282,7 @@ export function mount() {
   async function refreshBuildings() {
     if (!mapReady || !man) return;
     renderLegend();
-    if (map.getZoom() < BUILDING_ZOOM) return;
+    if (map.getZoom() < FADE_ZOOM) return;
     const b = map.getBounds();
     const [x0, y0] = toUtm17(b.getWest(), b.getSouth());
     const [x1, y1] = toUtm17(b.getEast(), b.getNorth());
@@ -787,7 +795,15 @@ export function mount() {
     if (b) { cardPopup.remove(); showDry(b, e.lngLat); return; }
     cardPopup.remove();
     const a = map.queryRenderedFeatures(e.point, { layers: ['wi-areas-fill'] })[0];
-    if (a && a.properties.k != null) { sel = Number(a.properties.k); drawProjects(); renderResults(); }
+    if (a && a.properties.k != null) { sel = Number(a.properties.k); drawProjects(); renderResults(); return; }
+    const g = grid && map.getZoom() < BUILDING_ZOOM && map.queryRenderedFeatures(e.point, { layers: ['wi-grid'] })[0];
+    if (g) {
+      // below the tap in the top half of the screen, so it does not slide under the toolbar on phones
+      popup.remove(); if (gridPopup) gridPopup.remove();
+      const anchor = e.point.y < map.getContainer().clientHeight / 2 ? 'top' : 'bottom';
+      gridPopup = new mapboxgl.Popup({ anchor, closeButton: true, closeOnClick: true, className: 'tip', offset: 10, maxWidth: '280px' })
+        .setLngLat(e.lngLat).setHTML(cellHtml(grid.cells[g.properties.id], grid.few_min)).addTo(map);
+    }
   });
 
   // ---------------------------------------------------------------- building cards (D-204, short layout D-208)
@@ -948,6 +964,13 @@ export function mount() {
     popup.setLngLat(e.lngLat).setHTML(`Flood damage today: about <b>${money(e.features[0].properties.eyd)}</b> a year<br><span style="color:#6b7783">click for details</span>`).addTo(map);
   });
   map.on('mouseleave', 'wi-buildings', () => popup.remove());
+  // the 1 km squares (D-229): one line on hover; a building under the pointer wins while both are fading
+  map.on('mousemove', 'wi-grid', (e) => {
+    if (drag || drawing || infoPopup.isOpen() || gridPopup?.isOpen() || !grid) return;
+    if (map.getZoom() >= FADE_ZOOM && map.queryRenderedFeatures(e.point, { layers: ['wi-buildings'] }).length) return;
+    popup.setMaxWidth('none').setLngLat(e.lngLat).setHTML(`<span class="gline">${esc(hoverLine(grid.cells[e.features[0].properties.id], grid.few_min))}</span>`).addTo(map);
+  });
+  map.on('mouseleave', 'wi-grid', () => popup.remove().setMaxWidth('240px'));
 
   if (import.meta.env.DEV) {
     // for the timing check in the Part 2 report (drag measurement) and screenshots

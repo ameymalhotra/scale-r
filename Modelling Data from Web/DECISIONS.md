@@ -6006,3 +6006,78 @@ D-113.
   ($7,400 to $12,200 per foot) are a different structure and excluded.
 - Affects: new `data/reference/seawall_cost_projects.csv`,
   `scripts/benefit/seawall_cost_estimate.py`, `scripts/common/paths.py`.
+
+### D-229. County summary grid (1 km) on the What-If map before buildings appear
+
+- Date: 1 Dec 2026. Status: Done on branch `whatif-grid` (off
+  `wall-height-above-ground`), not pushed or deployed. Decided by: the user
+  (1 km after comparing 500 m and 1 km; shown by default; hover and click
+  content; fade from zoom 12 to 13; a published small-count rule;
+  quantile colour classes; legend line); Claude Code (method details).
+- What happened: Below zoom 13 the map showed no buildings and, only under
+  "Show why", the 2 km download tiles coloured by damage, with no numbers,
+  no fade and no small-count rule. Buildings switched on at zoom 13.
+- What is wrong: At county zoom the default map said nothing about where
+  damage is, and the 2 km tiles were a storage unit, not a designed summary.
+- How we are fixing it:
+  1. Grid: 1 km squares on the UTM 17N grid (EPSG:26917). 1 km divides the
+     2 km tiles, so each square lies in one tile. Compared with 500 m
+     (`outputs/what_if_grid_compare.{png,json}`): at the opening zoom 9.6 a
+     1 km square is about 11 px wide (500 m: about 5.5 px; 78,271.5 m x
+     cos 25.7 deg / 2^9.6 = 91 m per px); median 215 flooding buildings per
+     shown square (500 m: 83); 285 of 1,401 squares fall under the
+     small-count rule (500 m: 1,198 of 4,449), holding 1,008 flooding
+     buildings (500 m: 4,360).
+  2. Per square, precomputed in Python (`scripts/benefit/what_if_grid.py`,
+     same Module A levels, Module B damage and wet rule as the export; one
+     building per NSI point, D-218): all buildings, flooding buildings
+     (water above the ground in at least one of the five storms) and
+     records, night residents in flooding records, yearly damage low,
+     middle and high, buildings wet in the 100-year storm. Damage per
+     flooding building = middle / flooding buildings. Written to
+     `outputs/admin_data/what_if/grid.json` (0.36 MB, private admin
+     bucket, D-095).
+  3. Small counts: CDC WONDER (Underlying Cause of Death help page, read
+     1 Dec 2026): "Statistics representing fewer than ten persons (0-9) are
+     suppressed." Applied to buildings: a square with 1 to 9 flooding
+     buildings is grey, labelled "Few buildings", with no numbers. In shown
+     squares residents or 100-year counts of 1 to 9 read "fewer than 10"
+     (and the 100-year share is hidden then). Hidden: 285 squares, 1,008
+     flooding buildings (0.29%), 5,692 residents (0.31%), $8.4M of $549.6M
+     a year middle case (1.5%). The CMS cell size policy (1 to 10) was the
+     first choice but its HHS page refused access, so it is not cited.
+  4. Colour: five classes at the quintiles of middle yearly damage over the
+     1,116 shown squares ($30,534, $154,491, $363,664, $782,664), rounded
+     to two significant figures for the legend: under $31k, $31k to $150k,
+     $150k to $360k, $360k to $780k, $780k or more (225, 217, 224, 226, 224
+     squares). Legend line: "Each square summarises the buildings inside
+     it: average yearly flood damage today."
+  5. Display: hover "$280k a year · 101 flooding buildings · 204 residents";
+     click (tap on phones) shows damage with range, flooding buildings of
+     all, damage per flooding building, residents, share flooding in the
+     100-year storm. Squares fade out from zoom 12 to 13 while buildings
+     fade in (buildings now load from zoom 12; tile cap 36 -> 200 because
+     zoom 12 on a 1920 x 1080 screen spans about 33 x 19 km, up to 18 x 11
+     = 198 tiles). On phones the details open below the tap in the top half
+     of the screen so they stay clear of the toolbar.
+  6. Parity: `whatIfGridParity.test.js` rebuilds every square from the
+     tiles: flooding buildings, records, 100-year buildings and the
+     small-count flag match exactly; damage and residents within float
+     rounding; all buildings within 2 per square (92 of 1,401 squares differ
+     by 1 or 2, county total by 1) because dry tiles keep only float32
+     lon/lat. Python assigns squares from the same float32 tile offsets the
+     browser reads (one flooding building sat within a fraction of a
+     millimetre of an edge).
+- Decision: Adopted.
+- Reason: The user's decisions; 1 km is readable at county zoom and keeps
+  fewer buildings hidden.
+- Evidence: county totals in the grid equal the tool's (348,094 flooding
+  buildings, 386,929 records, $549,617,788 a year). Checked in the dev build
+  (Chromium) at desktop width and 375 x 812: grid by default, hover, click,
+  few-building square, fade at 12.5 and 13.2. 214 tests pass, lint clean,
+  build clean. Not checked in Safari or on a real phone.
+- Affects: new `scripts/benefit/what_if_grid.py`,
+  `src/admin/viz/whatif/whatIfGrid.js`, `whatIfGridParity.test.js`;
+  `whatIfMap.js`, `whatIfMap.css`. New private file `grid.json` must be
+  uploaded to the admin bucket before deploy. Supersedes the 2 km grid
+  under "Show why". `whatif-satellite` (D-226) also edits `whatIfMap.js`.
