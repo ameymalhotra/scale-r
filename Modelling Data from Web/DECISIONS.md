@@ -6231,3 +6231,95 @@ D-113.
   `whatIfGridParity.test.js`, `whatIfMap.js`, `whatIfMap.css`. grid.json
   must be uploaded again before the PR is merged (the bucket has the D-229
   version; the code works with it, without the new squares).
+
+### D-232. Seawall input: one county preset, height shares on the card, ground-above-top stretches, draggable ends; shoreline ground variants studied
+
+- Date: 1 Dec 2026. Status: Done on branch `whatif-grid` (PR #13), not
+  pushed. Shoreline ground method NOT changed (study only). Decided by: the
+  user (all display items and the study); Claude Code (details below).
+- What happened: the input offered two presets (5.7 ft Miami Beach, 6.0 ft
+  City of Miami and county); the card gave a min to max height range that a
+  single bad point can stretch; a drawn wall left a dashed line after it was
+  placed and could only be moved as a whole. The user asked which measuring
+  points under a downtown/Museum Park wall (4,083 ft, top 12 ft) have ground
+  above 12 ft and whether 3DEP is wrong there.
+- How we are fixing it (display only):
+  1. One preset "6.0 ft · Miami-Dade County minimum" with the user's
+     tooltip (stricter local rules; City of Miami also 6 ft; Miami Beach 5.7
+     ft, so the county's 6 ft governs). Default stays 6.0 ft NAVD88. The
+     5.7 ft mention is removed from the input's tooltip.
+  2. Card, from the measuring points between the wall's ends (D-227): "Top
+     is X ft above the ground (typical)" (median) with the 10th to 90th
+     percentile ("along most of the wall"); lowest and highest on hover;
+     "Above the ground along N% of the wall; below the ground along M%
+     (ground there is already higher than the top, so the wall adds nothing
+     there)" (points are every 20 m, so the share of points is the share of
+     length; "below" = ground at or above the top). The old chip "Top is
+     below the ground in places" is replaced by this line. Percentiles:
+     linear (numpy default). The lines sit under the headline so the damage
+     figure stays first on phones.
+  3. Map: stretches where ground >= top drawn in a muted colour (#b9b1a3)
+     over the wall, each such point covering 10 m on either side (half the
+     spacing), cut at the wall's ends; hover "Ground here is higher than the
+     wall top."
+  4. The dashed drawn line is no longer shown. The selected wall shows two
+     end handles; dragging one re-places the wall along the shoreline
+     between the two ends on drop (the nearest shoreline part both ends
+     share). If an end is more than 500 m from it the wall stays where
+     drawn and the "Too far from the coast to value" warning shows (D-201;
+     with dragged ends the farther end decides).
+  5. Points with no ground value are counted as skipped and left out; the
+     card then says "N points skipped: no clear land within 100 m of the
+     shoreline there". The current file has none, so this shows only if the
+     method changes (option c below).
+- Museum Park report (the user's exact wall is not stored; two 4,08x ft
+  placements at top 12 ft on shoreline part 57 were studied: A north,
+  25.7852 to 25.7957; B south, 25.7795 to 25.7902). Downtown (lat 25.765 to
+  25.800, lon -80.20 to -80.15, 1,078 points) has 3 points at or above 12
+  ft: 25.7803, -80.1852 (15.62 ft; on the Port Boulevard bridge deck in the
+  imagery; neighbours 20 m away 5.28 and 4.47 ft: the 3DEP bare-earth
+  surface kept the bridge, a 3DEP artefact for this purpose); 25.7652,
+  -80.1855 (13.24 ft; along a building's waterfront podium at the Miami
+  River mouth); 25.7713, -80.1549 (13.12 ft; a sand or fill stockpile, real
+  raised ground). Only the bridge point is under a Museum Park placement
+  (B). A has no point at or above 12 ft (highest 7.71 ft).
+- Shoreline ground variants (`scripts/benefit/shore_ground_variants.py`,
+  outputs `shore_ground_variants.{json,csv}`; current method recomputed from
+  the raw cells matches the file exactly): 3DEP stores open water as a flat
+  surface at 0.2 ft NAVD88, not as empty, so the current method counts it as
+  land; every studied point reports land at the first sample (2 m). Points
+  at 0.2 ft: 15 of 62 in B, 2 of 62 in A, 0 of 8 in Example 1; their 27
+  cells are 21 to 27 water-like (at or below 1 ft). Variants: (a) cells at
+  or below 1 ft are water; (b) 3 x 3 median instead of mean; (c) as a+b,
+  points with no land on either side within 100 m are skipped instead of
+  filled from up to 200 m. Height above the ground (top - ground), typical;
+  10th to 90th; lowest to highest; share below:
+
+  | Wall | Current | a | b | a+b | c |
+  |---|---|---|---|---|---|
+  | Example 1, top 7 | 1.95; 0.70 to 3.25; 0.61 to 4.48; 0% | same | 1.92; 0.70 to 3.26; 0.63 to 4.44 | as b | as b, 0 skipped |
+  | Museum Park A, top 12 | 8.04; 6.67 to 9.86; 4.29 to 11.80; 0% | 7.95; 6.66 to 9.67; 4.29 to 10.71 | 7.99; 6.67 to 9.82 | 7.96; 6.61 to 9.53; 4.34 to 10.69 | as a+b, 0 skipped |
+  | Museum Park B, top 12 | 7.60; 6.51 to 11.80; -3.62 to 11.80; 1.6% | 7.32; 6.41 to 8.06; -3.62 to 8.49; 1.9% (52 pts) | 7.58; 6.51 to 11.80 | 7.28; 6.40 to 8.02; -3.63 to 8.43; 1.9% (52 pts) | as a+b, 10 skipped |
+
+  (a) is what matters: it changes 6 of 62 points in A (2 water readings at
+  0.2 ft and 4 low readings of 1.4 to 2.3 ft mixing water cells, now 2.2 to
+  3.3 ft) and 6 of 62 in B (5 water readings and 1 mixed); where there is no
+  land within 100 m (a marina mouth and a boat slip in B) it leaves no value
+  (10 points). (b) moves values by at most 0.28 ft except at water points. No variant removes the
+  bridge deck (15.6 ft): it is not water; a spike rule would be needed.
+- Decision: display items adopted. Ground method: not changed; proposal for
+  the user: rebuild all 18,142 points with (a) and (c) (and (b) optional),
+  then upload shore_ground.json; the card's "N points skipped" is ready.
+- Display only: the flood test uses the top, never the ground (D-227).
+  Checked in the dev build: Example 1 $319,321 a year, 67 buildings, cost
+  $1,920,092, $2.02 per $1, and Museum Park A $783,932, 41 buildings, $0.67,
+  the same before and after.
+- Evidence: 224 tests (new: percentiles and shares, skipped points,
+  stretches, wall between dragged ends and the 500 m case, card wording,
+  one preset), lint, build. Dev build at 1280 x 800 and 375 x 812: preset,
+  card, muted stretch and hover, end drag (B's south end to 25.7840: 2,256
+  ft, re-placed 28 m from the drop), the 500 m warning (660 m). Not Safari,
+  not a real phone.
+- Affects: `whatIfEngine.js` (wallGround fields, quantile, shoreSubstring,
+  groundAboveTop, wallBetween), `whatIfExplain.js` (heightHtml),
+  `whatIfMap.{js,html,css}`, tests; new `scripts/benefit/shore_ground_variants.py`.

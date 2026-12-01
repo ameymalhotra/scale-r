@@ -275,28 +275,99 @@ export function wallGround(shore, shoreUtm, lineLonLat, cfg, topFt) {
   const p1 = alongLine(shoreUtm[j], wall[wall.length - 1][0], wall[wall.length - 1][1]);
   const a = Math.min(p0, p1); const b = Math.max(p0, p1);
   let g = [];
+  const idx = [];   // the measuring points used, for the stretches where the ground is above the top (D-232)
+  let skipped = 0;  // points with no ground value: no clear land within 100 m (D-232 option c), counted but not used
   for (let i = 0; i < shore.s.length; i += 1) {
-    if (shore.line[i] === j && shore.s[i] >= a && shore.s[i] <= b) g.push(shore.ground[i]);
+    if (shore.line[i] === j && shore.s[i] >= a && shore.s[i] <= b) {
+      if (shore.ground[i] == null || Number.isNaN(shore.ground[i])) skipped += 1;
+      else { g.push(shore.ground[i]); idx.push(i); }
+    }
   }
   let how = 'between_wall_ends';
   if (!g.length) {
     let best = Infinity; let k = -1;
     for (let i = 0; i < shore.x.length; i += 1) {
+      if (shore.ground[i] == null || Number.isNaN(shore.ground[i])) continue;
       const d = Math.hypot(shore.x[i] - mx, shore.y[i] - my);
       if (d < best) { best = d; k = i; }
     }
-    if (best > cfg.wall_ground_fallback_m) return { points: 0, how: 'none', groundMedian: null, groundMin: null, groundMax: null };
+    if (best > cfg.wall_ground_fallback_m) return { points: 0, skipped, how: 'none', groundMedian: null, groundMin: null, groundMax: null };
     g = [shore.ground[k]];
+    idx.push(k);
     how = 'nearest_point';
   }
-  g.sort((p, q) => p - q);
-  const m = g.length;
-  const out = { points: m, how, groundMedian: m % 2 ? g[(m - 1) / 2] : (g[m / 2 - 1] + g[m / 2]) / 2, groundMin: g[0], groundMax: g[m - 1], shorePart: j };
+  const gs = [...g].sort((p, q) => p - q);
+  const m = gs.length;
+  const out = { points: m, skipped, how, groundMedian: m % 2 ? gs[(m - 1) / 2] : (gs[m / 2 - 1] + gs[m / 2]) / 2, groundMin: gs[0], groundMax: gs[m - 1], shorePart: j,
+    pointIdx: idx, from: a, to: b };
   if (topFt != null) {
+    // D-232: share of the wall where the top is above the ground, and where the ground is already as high or higher
+    // (points every 20 m, so the share of points is the share of length); 10th to 90th percentile of the height
+    const below = g.filter((v) => v >= topFt).length;
     Object.assign(out, { heightMedian: topFt - out.groundMedian, heightMin: topFt - out.groundMax, heightMax: topFt - out.groundMin,
-      belowGroundSomewhere: topFt < out.groundMax });
+      heightP10: topFt - quantile(gs, 0.9), heightP90: topFt - quantile(gs, 0.1),
+      shareBelow: below / m, shareAbove: 1 - below / m,
+      belowGroundSomewhere: topFt <= out.groundMax });
   }
   return out;
+}
+
+/** Linear-interpolated quantile of sorted values (numpy's default, type 7). */
+export function quantile(sorted, q) {
+  if (!sorted.length) return NaN;
+  const h = (sorted.length - 1) * q;
+  const lo = Math.floor(h); const hi = Math.ceil(h);
+  return sorted[lo] + (h - lo) * (sorted[hi] - sorted[lo]);
+}
+
+/** Part of a shoreline line between two positions along it (m), as lon/lat. */
+export function shoreSubstring(lineUtm, lineLL, a, b) {
+  const cum = along(lineUtm);
+  const toLL = (sv) => {
+    const [, , k, u] = pointAtUtm(lineUtm, cum, sv);
+    return [lineLL[k][0] + u * (lineLL[k + 1][0] - lineLL[k][0]), lineLL[k][1] + u * (lineLL[k + 1][1] - lineLL[k][1])];
+  };
+  const out = [toLL(a)];
+  for (let k = 0; k < cum.length; k += 1) if (cum[k] > a && cum[k] < b) out.push(lineLL[k]);
+  out.push(toLL(b));
+  return out;
+}
+
+/**
+ * Stretches of a wall where the ground is as high as the top or higher (D-232): each such measuring point stands for
+ * half the spacing on either side (points every `spacingM`), kept within the wall, and touching pieces are joined.
+ * Returns lon/lat lines.
+ */
+export function groundAboveTop(shore, shoreUtm, shoreLL, ground, topFt, spacingM = 20) {
+  if (!ground || ground.how !== 'between_wall_ends') return [];
+  const j = ground.shorePart;
+  const runs = [];
+  for (const i of ground.pointIdx) {
+    if (shore.ground[i] < topFt) continue;
+    const a = Math.max(ground.from, shore.s[i] - spacingM / 2); const b = Math.min(ground.to, shore.s[i] + spacingM / 2);
+    if (runs.length && a <= runs[runs.length - 1][1] + 1e-6) runs[runs.length - 1][1] = Math.max(runs[runs.length - 1][1], b);
+    else runs.push([a, b]);
+  }
+  return runs.filter(([a, b]) => b > a).map(([a, b]) => shoreSubstring(shoreUtm[j], shoreLL[j], a, b));
+}
+
+/**
+ * A wall between two points (its dragged ends, D-232): both are placed on the nearest coastal shoreline part they
+ * share and the wall follows the shoreline between them. Null when either end is more than maxM from that part
+ * (the wall is then left where drawn and the "too far from the coast" warning shows, D-201).
+ */
+export function wallBetween(endA, endB, shoreLL, shoreUtm, maxM) {
+  const [ax, ay] = toUtm17(endA[0], endA[1]); const [bx, by] = toUtm17(endB[0], endB[1]);
+  let best = null;
+  shoreUtm.forEach((line, j) => {
+    const d = Math.max(pointLineDist(ax, ay, line), pointLineDist(bx, by, line));
+    if (!best || d < best.d) best = { d, j };
+  });
+  if (!best || best.d > maxM) return null;
+  const line = shoreUtm[best.j];
+  const s0 = alongLine(line, ax, ay); const s1 = alongLine(line, bx, by);
+  if (Math.abs(s1 - s0) < 1) return null;
+  return { line: shoreSubstring(line, shoreLL[best.j], Math.min(s0, s1), Math.max(s0, s1)), movedM: best.d };
 }
 
 export function lineLength(line) {

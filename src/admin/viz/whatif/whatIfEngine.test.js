@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { SETTINGS, alongLine, annuity, benefitPerDollar, eydFromLosses, fromUtm17, inRing, interp, lineLength, pointLineDist, prepareCurves, snapToShore, toUtm17, wallGround } from './whatIfEngine.js';
+import { SETTINGS, alongLine, annuity, benefitPerDollar, eydFromLosses, fromUtm17, groundAboveTop, inRing, interp, lineLength, pointLineDist, prepareCurves, quantile, snapToShore, toUtm17, wallBetween, wallGround } from './whatIfEngine.js';
 
 describe('What-If engine building blocks', () => {
   it('interpolates like numpy, held flat beyond the ends', () => {
@@ -109,5 +109,46 @@ describe('ground along a wall', () => {
     expect(g.heightMedian).toBeCloseTo(1.6, 9);
     expect(g.belowGroundSomewhere).toBe(false);
     expect(wallGround(shore, [part], wall, cfg, 1.5).belowGroundSomewhere).toBe(true);
+  });
+
+  // D-232: typical height with the 10th to 90th percentile, share above and below the ground, skipped points
+  it('gives the 10th to 90th percentile and the share of the wall above and below the ground', () => {
+    expect(quantile([1, 2, 3, 4, 5], 0.1)).toBeCloseTo(1.4, 9);   // numpy default (linear)
+    const wall = [toLonLat(580205), toLonLat(580375)];             // ground 1.0, 1.1, ..., 1.8 ft
+    const g = wallGround(shore, [part], wall, cfg, 1.5);
+    expect(g.heightP10).toBeCloseTo(1.5 - quantile([1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8], 0.9), 9);
+    expect(g.heightP90).toBeCloseTo(1.5 - quantile([1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8], 0.1), 9);
+    expect(g.shareBelow).toBeCloseTo(4 / 9, 9);                    // 1.5, 1.6, 1.7, 1.8: ground at or above the top
+    expect(g.shareAbove).toBeCloseTo(5 / 9, 9);
+    expect(g.skipped).toBe(0);
+  });
+
+  it('counts points with no ground value as skipped and leaves them out', () => {
+    const holes = { ...shore, ground: shore.ground.map((v, i) => (i === 12 || i === 14 ? null : v)) };
+    const g = wallGround(holes, [part], [toLonLat(580205), toLonLat(580375)], cfg, 3);
+    expect(g.points).toBe(7);
+    expect(g.skipped).toBe(2);
+  });
+
+  it('marks the stretches where the ground is at or above the top, joined and kept within the wall', () => {
+    const wall = [toLonLat(580205), toLonLat(580375)];
+    const g = wallGround(shore, [part], wall, cfg, 1.5);
+    const parts = groundAboveTop(shore, [part], [part.map(([x, y]) => fromUtm17(x, y))], g, 1.5);
+    expect(parts).toHaveLength(1);                                 // points at 310, 330, 350, 370 m: one stretch
+    const [x0] = toUtm17(...parts[0][0]); const [x1] = toUtm17(...parts[0][parts[0].length - 1]);
+    expect(x0 - 580000).toBeCloseTo(300, 0);                       // 310 - 10 m
+    expect(x1 - 580000).toBeCloseTo(375, 0);                       // 370 + 10 m, cut at the wall's end (375 m)
+    expect(groundAboveTop(shore, [part], [part.map(([x, y]) => fromUtm17(x, y))], g, 9)).toEqual([]);
+  });
+
+  it('places a wall between two dragged ends along the shoreline, or not at all when an end is too far', () => {
+    const ll = [part.map(([x, y]) => fromUtm17(x, y))];
+    const w = wallBetween(fromUtm17(580700, 2850040), fromUtm17(580200, 2849970), ll, [part], 500);
+    const u = w.line.map(([lo, la]) => toUtm17(lo, la));
+    expect(Math.min(u[0][0], u[u.length - 1][0]) - 580000).toBeCloseTo(200, 0);
+    expect(Math.max(u[0][0], u[u.length - 1][0]) - 580000).toBeCloseTo(700, 0);
+    expect(u.every(([, y]) => Math.abs(y - 2850000) < 0.01)).toBe(true);   // on the shoreline
+    expect(w.movedM).toBeCloseTo(40, 0);
+    expect(wallBetween(fromUtm17(580700, 2850600), fromUtm17(580200, 2850000), ll, [part], 500)).toBeNull();   // > 500 m (D-201)
   });
 });

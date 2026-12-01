@@ -162,3 +162,29 @@ export function cardHtml(card, other) {
     </details>
   </article>`;
 }
+
+const attr = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+
+/**
+ * Height of a seawall's top above the ground, from the measuring points between its ends (D-227, D-232):
+ * the typical (median) height with the 10th to 90th percentile, lowest and highest on hover, the share of the wall
+ * where the top is above the ground and where the ground is already as high or higher, and any points skipped.
+ * g: the result of wallGround(). Returns HTML for the result card.
+ */
+export function heightHtml(g) {
+  if (!g || g.how === 'none') return '';
+  const f = (v) => (Math.abs(v) < 0.05 ? '0' : Math.abs(v).toFixed(1));
+  const side = (v) => (Math.abs(v) < 0.05 ? 'at the ground' : v > 0 ? 'above the ground' : 'below the ground');
+  if (g.how === 'nearest_point') {
+    return `<p class="hgt">Top is ${f(g.heightMedian)} ft ${side(g.heightMedian)} at the nearest measuring point.</p>`;
+  }
+  const range = (lo, hi) => (lo >= 0 ? `${f(lo)} to ${f(hi)} ft above` : hi < 0 ? `${f(hi)} to ${f(lo)} ft below` : `${f(lo)} ft below to ${f(hi)} ft above`);
+  const tip = `Lowest to highest along the wall: ${range(g.heightMin, g.heightMax)}. From ${g.points} measuring points, every 20 m along the shoreline between the wall's ends (USGS lidar).`;
+  const line1 = `Top is ${f(g.heightMedian)} ft ${side(g.heightMedian)} (typical)${g.points >= 3 ? `; ${range(g.heightP10, g.heightP90)} along most of the wall` : ''} <button type="button" class="q" data-tip="${attr(tip)}" aria-label="Lowest and highest">?</button>`;
+  const belowPct = g.shareBelow > 0 ? Math.max(1, Math.round(100 * g.shareBelow)) : 0;
+  const line2 = belowPct === 0 ? 'Above the ground along the whole wall.'
+    : belowPct >= 100 ? 'Below the ground along the whole wall (the ground is already higher than the top, so the wall adds nothing).'
+      : `Above the ground along ${100 - belowPct}% of the wall; below the ground along ${belowPct}% (ground there is already higher than the top, so the wall adds nothing there).`;
+  const skip = g.skipped ? `<p class="hgt muted">${g.skipped} ${g.skipped === 1 ? 'point' : 'points'} skipped: no clear land within 100 m of the shoreline there.</p>` : '';
+  return `<p class="hgt">${line1}</p><p class="hgt${belowPct ? ' warnline' : ''}">${line2}</p>${skip}`;
+}
