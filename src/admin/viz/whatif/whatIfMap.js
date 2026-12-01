@@ -259,9 +259,10 @@ export function mount() {
     const f = (v) => (Math.abs(v) < 0.05 ? '0' : v.toFixed(1));
     const where = g.heightMedian >= 0 ? `about ${f(g.heightMedian)} ft above the ground` : `about ${f(-g.heightMedian)} ft below the ground`;
     if (g.points < 2) return `${top} · ${where}`;
-    const range = g.heightMin < 0
-      ? `${f(-g.heightMin)} ft below to ${f(g.heightMax)} ft above, along the wall`
-      : `${f(g.heightMin)} to ${f(g.heightMax)} ft along the wall`;
+    let range;
+    if (g.heightMax < 0) range = `${f(-g.heightMax)} to ${f(-g.heightMin)} ft below, along the wall`;   // below the ground everywhere
+    else if (g.heightMin < 0) range = `${f(-g.heightMin)} ft below to ${f(g.heightMax)} ft above, along the wall`;
+    else range = `${f(g.heightMin)} to ${f(g.heightMax)} ft along the wall`;
     return `${top} · ${where} (${range})`;
   }
 
@@ -269,7 +270,8 @@ export function mount() {
   function crestTip(p) {
     const base = "Miami Beach requires 5.7 ft. Heights are measured from NAVD88, the same reference as FEMA's flood levels. The same top is used along the whole wall.";
     const g = p?.ground;
-    const here = g && g.how !== 'none' ? ` About ${g.heightMedian.toFixed(1)} ft above the ground here.` : '';
+    const here = g && g.how !== 'none'
+      ? ` About ${Math.abs(g.heightMedian).toFixed(1)} ft ${g.heightMedian >= 0 ? 'above' : 'below'} the ground here.` : '';
     $('crest-tip').dataset.tip = base + here;
   }
 

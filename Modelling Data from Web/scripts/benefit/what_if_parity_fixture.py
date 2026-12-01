@@ -28,6 +28,7 @@ import paths  # noqa: E402
 import typical_projects_part2 as tp  # noqa: E402
 import module_c_projects as mc  # noqa: E402
 from progress import Progress  # noqa: E402
+from seawall_example_checks import NEW_EX1, scan_line  # noqa: E402
 
 OUT = paths.ADMIN_WHAT_IF_DIR / "parity_fixture.json"
 
@@ -114,8 +115,9 @@ def main():
     # the scan names this stretch "Unincorporated Miami-Dade" because the FEMA shoreline runs just outside the city
     # outline, but the wall and every building behind it are on the Miami Beach ocean front (D-212)
     # D-227: Example 1 is a Miami Beach bayfront stretch 355 m from a funded seawall (SCALER-0734), top 7 ft NAVD88
-    chk = json.loads((tp.OUT / "seawall_example_checks.json").read_text())
-    ex1_line = [[float(a), float(c)] for a, c in chk["new_example_1_line"]]
+    # its line comes straight from the bay scan (bay_example_scan.py output), so this script does not need
+    # seawall_example_checks.json, which reads this script's outputs (order: bay scan, this script, checks)
+    ex1_line = [[float(a), float(c)] for a, c in scan_line(*NEW_EX1)[0]]
     wall("example B1 +7 ft", ex1_line, 7.0)
     wall("example B1 +6 ft", ex1_line, 6.0)
     ex = [{"id": "B1", "kind": "seawall", "label": "Seawall on the Miami Beach bayfront, near Maurice Gibb Park (+7 ft)", "line": ex1_line,

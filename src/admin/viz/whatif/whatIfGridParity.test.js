@@ -46,7 +46,10 @@ d('What-If summary grid parity with Python (D-229)', () => {
     expect(Math.abs(totB[0] - totB[1])).toBeLessThanOrEqual(5);
     expect(grid.cells.reduce((a, c) => a + c.flood_b, 0)).toBe(348094);   // D-218 countywide flooding buildings
   });
+});
 
+// needs no private data, so it runs on every checkout
+describe('What-If summary grid labels (D-229)', () => {
   it('never shows numbers for a few-building cell, and hides counts of 1 to 9', () => {
     const few = { few: 1, eyd_mid: 5e5, flood_b: 3, residents: 7 };
     expect(hoverLine(few, 10)).not.toMatch(/\d/);
