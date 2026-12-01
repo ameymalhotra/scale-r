@@ -5646,3 +5646,40 @@ D-113.
   What-If: before the fix the view was rebuilt and the 3 example projects
   were lost; after it, the same view and all 3 projects stay.
 - Affects: `src/admin/auth.jsx`, `src/admin/auth.test.jsx`.
+
+### D-226. Satellite view in Flood What-If
+- Date: 1 Dec 2026. Status: Done (branch `whatif-satellite`, not pushed or
+  deployed; checked signed in, dev build, 1 Dec 2026).
+  Decided by: the user asked for it ("just like we have in the dashboard").
+- What happened: the public dashboard has a satellite button (🛰️ / 🗺️) next
+  to the zoom buttons; the admin Flood What-If map had only the light map.
+- How: the same button, label and tooltip as the dashboard, under the zoom
+  buttons (top right). Unlike the dashboard, which swaps the whole Mapbox
+  style (`satellite-v9`) and re-adds its layers, What-If adds the Mapbox
+  satellite imagery (`mapbox://mapbox.satellite`, the imagery behind
+  `satellite-v9`) as a hidden raster layer under all tool layers and shows
+  or hides it. Drawn projects, Show why layers and the building card stay
+  as they are. Light-map labels sit under the imagery, as in the
+  dashboard's satellite view. On imagery: buildings get a thin white
+  outline, shoreline and basin lines are lighter blue, and the damage grid
+  is slightly more transparent (0.45, was 0.55), chosen for legibility,
+  not tested with users.
+- Decision: Adopted.
+- Reason: same look and control as the dashboard with the least risk to
+  the tool's layers and state.
+- Evidence: full suite 209 passed (private-data parity tests included);
+  build and eslint clean. In the browser (dev build, signed in, Chromium,
+  1400 x 900): button switches both ways; Example 1 wall, results card,
+  Show why colours and lines to nearest water stay in place and read on
+  imagery at street, island and county zooms; Mapbox satellite tiles
+  return 200. Not checked in Safari.
+- Phones (added the same day at the user's request: "It should be visible
+  on the mobiles as well"): at width ≤ 768 px the zoom buttons stay hidden
+  (pinch to zoom) and the satellite button moves to the bottom left, above
+  the Mapbox logo, clear of the top panel and the legend, 40 x 40 px touch
+  target. "Clear all" now has the chips' background, as it was unreadable
+  on imagery. Checked at 375 x 812 and 320 x 568 (Chromium phone
+  emulation): switches both ways, Example 1 and Show why stay, no overlap
+  with the expanded legend. Not checked on a real phone or in Safari.
+- Limits: no change to any number.
+- Affects: `src/admin/viz/whatif/whatIfMap.js`, `whatIfMap.css`.
