@@ -5787,3 +5787,39 @@ D-113.
 - Reason: The user's instruction.
 - Evidence: `CLAUDE.local.md`; vault at `scale-r vault/` (outside git).
 - Affects: process only.
+
+### D-225. Bay-side candidates for Example 1 (analysis only, example not changed)
+
+- Date: 30 Nov 2026. Status: Analysis done; waiting for the user's choice.
+  Decided by: the user (asked for the scan; will choose).
+- What happened: The user asked for a new Example 1 away from the Atlantic
+  beach front: the 550 ft bay, canal or marina stretch with the highest
+  benefit per $1 at a realistic top of 6 ft NAVD88, and at 7 and 8 ft,
+  preferring stretches near real seawall projects.
+- What is wrong: Example 1 is an ocean-front beach stretch, where a 6 ft top
+  is below the beach (D-223) and most real seawalls are not.
+- How we are fixing it: `bay_example_scan.py` runs every 550 ft stretch of
+  FEMA 2027 coastal shoreline except the Atlantic Ocean lines (Biscayne Bay,
+  Card Sound, Florida Bay, Manatee Bay; 885 stretches with low wet buildings
+  near them, centres every 100 m) at tops of 6, 7 and 8 ft NAVD88 in Module
+  C. Canal and marina edges are not on that line and cannot hold a wall in
+  the model (D-202). Cost as the tool: $3,500/ft ($1,925,000), 50 years, 1%
+  maintenance, 7%. Ground at the wall by D-222. Nearest database seawall
+  project and distance (47 with a usable location). Picks at least 500 m
+  apart.
+- Decision: None yet. The example stays as it is until the user chooses.
+- Reason: The user's instruction.
+- Evidence: `outputs/benefit/typical_projects/bay_example_scan.csv` and
+  `bay_example_scan_top.json`. No bay stretch pays back at 6 ft (best
+  $0.74 per $1); 6 do at 7 ft and 20 at 8 ft. Best overall: Miami Beach
+  bayfront (25.7843, -80.1439), ground 3.06 ft: 6 ft $117,620 a year, 54
+  buildings, $0.74; 7 ft $423,797, 98, $2.67; 8 ft $679,125, 116, $4.28.
+  Protected buildings: median 450 to 470 m from the wall, at most 856 m.
+  Low to high at 7 ft: $118,109 to $2,482,916. Nearest real project:
+  SCALER-0734 (Shane Watersports seawall, Maurice Gibb Memorial Park,
+  funded), 930 m; a second stretch 355 m from it gives $2.01 at 7 ft.
+- Found on the way: SCALER-0895 ("MIC Pump Station Stormwater
+  improvements") is typed as a seawall in `part1_projects.csv`; worth
+  checking. The 6 to 7 ft jump is large because many bayfront storms peak
+  between 6 and 7 ft NAVD88.
+- Affects: new script `scripts/benefit/bay_example_scan.py`; no tool change.
