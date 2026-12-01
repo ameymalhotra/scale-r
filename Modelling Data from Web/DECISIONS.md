@@ -5823,3 +5823,133 @@ D-113.
   checking. The 6 to 7 ft jump is large, probably because many bayfront
   storm levels fall between 6 and 7 ft NAVD88 (not checked yet).
 - Affects: new script `scripts/benefit/bay_example_scan.py`; no tool change.
+
+### D-226. Seawall input is the top in ft NAVD88; height above ground shown; new Example 1
+
+- Date: 1 Dec 2026. Status: Done on branch `wall-height-above-ground`, not
+  pushed or deployed. Decided by: the user (input, default, presets,
+  display, Example 1, measuring rule; 30 Nov and 1 Dec); Amey (method).
+- What happened: Seawall rules (City of Miami 6 ft NAVD88, Miami-Dade County
+  6 ft, Miami Beach 5.7 ft) and the database's 2 stated heights all set a
+  top elevation, not a height above ground (vault M12 §7). D-222 had made
+  the input a height above ground.
+- What is wrong: The input did not match how walls are specified, and
+  Example 1 was an ocean-front beach where seawalls are rarely built.
+- How we are fixing it:
+  1. Input: top of the wall in ft NAVD88, the same along the whole wall;
+     slider 4 to 12 ft in 0.1 ft steps, default 6; preset buttons 5.7 ft
+     (Miami Beach) and 6.0 ft (City of Miami, county). Module C and the
+     browser test the top directly (as before D-222).
+  2. Shown, not used in the flood test: "top 6 ft NAVD88 · about 0.9 ft
+     above the ground (0.4 ft below to 3.5 ft above, along the wall)"; a
+     warning "Top is below the ground in places" when the top is lower than
+     the highest ground point.
+  2b. Measuring points of a wall: the wall sits on the shoreline part
+     nearest its midpoint; the points of that part whose position along it
+     lies between the positions of the wall's two ends (no distance band).
+     With none, the nearest point within 500 m. `build_shore_ground.py` now
+     records each point's position along its line (ground values
+     identical). Old rule (points within 15 m, D-222) versus new, top 6 ft
+     (`seawall_example_checks.json`):
+
+     | Wall | Points old / new | Median ground old / new (ft) | Height above ground old / new (ft) |
+     |---|---|---|---|
+     | Old Example 1 (ocean front) | 9 / 8 | 7.49 / 7.17 | -1.49 / -1.17 |
+     | New Example 1 (top 7 ft) | 10 / 8 | 4.47 / 5.05 | 2.53 / 1.95 |
+     | S1 Miami Shores | 10 / 8 | 3.98 / 4.00 | 2.02 / 2.00 |
+     | S2 Miami Beach | 10 / 8 | 2.09 / 1.95 | 3.91 / 4.05 |
+     | S3 Unincorporated | 9 / 8 | 3.97 / 4.16 | 2.03 / 1.84 |
+     | S4 Miami | 10 / 9 | 0.20 / 0.20 | 5.80 / 5.80 |
+     | S5 North Miami | 10 / 8 | 4.63 / 4.92 | 1.37 / 1.08 |
+     | S6 Key Biscayne | 9 / 8 | 4.04 / 4.08 | 1.96 / 1.92 |
+     | S7 Fisher Island | 9 / 9 | 5.03 / 5.03 | 0.97 / 0.97 |
+     | S8 Sunny Isles Beach | 10 / 8 | 5.96 / 5.96 | 0.04 / 0.04 |
+     | S9 North Bay Village | 10 / 8 | 4.65 / 4.79 | 1.35 / 1.21 |
+     | S10 Coral Gables | 10 / 8 | -0.50 / -0.50 | 6.50 / 6.50 |
+
+     The old rule took 1 or 2 extra points past the ends. For 9 of the 10
+     typical walls the typical height changes by 0.3 ft or less; the new
+     Example 1 changes by 0.58 ft. Old rule kept in vault M12 under
+     Previous versions.
+  3. Under the input: "Starts at 6 ft NAVD88, the minimum top height county
+     and City of Miami rules require for new seawalls." Tooltip (M12 §7a):
+     "Miami Beach requires 5.7 ft. Heights are measured from NAVD88, the
+     same reference as FEMA's flood levels. The same top is used along the
+     whole wall. About X ft above the ground here."
+  4. Example 1: Miami Beach bayfront near Maurice Gibb Park (25.7894,
+     -80.1447), 355 m from SCALER-0734 (funded seawall), 550 ft, top 7 ft:
+     $319,321 a year, 67 buildings, $2.01 per $1 at 7%; ground 5.05 ft
+     (8 points), about 1.9 ft above the ground (0.6 to 4.5 ft). Card note:
+     "Example uses 7 ft, 1 ft above the 6 ft minimum. At 6 ft this wall
+     returns $0.15 per $1." (6 ft: $23,618 a year, 38 buildings.)
+  5. Storm levels (highest FEMA coastal level at the buildings behind the
+     wall, ft NAVD88, median (range)) and the share of those buildings
+     where a top keeps the storm out:
+
+     | Storm | Example 1 (86 behind) | 6 ft | 7 ft | 8 ft | Bay stretch #1 (136 behind) | 6 ft | 7 ft | 8 ft |
+     |---|---|---|---|---|---|---|---|---|
+     | 10-year | 2.9 (2.4 to 2.9) | all | all | all | 2.9 (2.2 to 3.2) | all | all | all |
+     | 25-year | 3.2 (2.7 to 3.2) | all | all | all | 3.2 (2.5 to 3.5) | all | all | all |
+     | 50-year | 6.2 (5.7 to 6.2) | 4% | all | all | 6.1 (5.2 to 6.2) | 24% | all | all |
+     | 100-year | 7.0 (6.5 to 7.0) | none | 4% | all | 7.0 (6.0 to 7.0) | none | 24% | all |
+     | 500-year | 8.5 (8.0 to 8.5) | none | none | none | 8.4 (7.5 to 8.5) | none | none | 24% |
+
+     The jump from 6 to 7 ft is the 50-year storm (6.1 to 6.2 ft): a 6 ft
+     top keeps out only the 10- and 25-year storms (2.9 to 3.2 ft); 7 ft adds the 50-year storm everywhere;
+     8 ft adds the 100-year.
+  6. Height-based cost (report only, not applied). Sources read:
+     - City of Tampa, Palmetto Beach Seawall Feasibility Memo (19 Sep 2023,
+       pp. 42 to 43, 50): replacing 3,374 ft of seawall in kind (top 4.3 to
+       4.8 ft NAVD) $7,426,497; replacing with the top at 6 ft NAVD
+       $7,885,997; the difference ($459,500, $136 per ft of wall, +6.2%) is
+       mostly 400 more cubic yards of cap concrete at $1,000. So raising the top
+       1.2 to 1.7 ft added about 3.6% to 5.2% per foot of height.
+     - Aerts, J. C. J. H. (2018), A Review of Cost Estimates for Flood
+       Adaptation, Water 10(11), 1646, doi:10.3390/w10111646 (body text):
+       dike costs are reported per km per metre raised (e.g. US sea dikes
+       $28.8 million/km; Netherlands $19.3 to 27.2 million/km per m
+       raised), a 7 m T-wall $31 million/km, bulkheads $12.7 to 51.9
+       million/km; it notes costs "may increase non-linearly with
+       increasing dike heights".
+     - Not readable: USACE NLSP levee cost brochure (Nov 2023, HTTP 403);
+       North Bay Village Ord. 2021-006 (file too large). Miami Beach
+       Stormwater Master Plan Appendix 10 (AECOM) lists seawalls only
+       bundled in outfall structures, with no cost by height.
+     Proposed rule: cost per foot = $3,500 x (1 + 0.04 x (top - 6 ft)),
+     i.e. +4% per foot of top above the 6 ft minimum (Tampa), valid for
+     raises of about 1 to 2 ft; taller walls likely cost more than this
+     (Aerts). Example 1 at 7 ft: cost $2,002,000, $1.93 per $1 (was $2.01).
+  7. "Show measuring points" switch (off by default) under the input: the
+     points from zoom 12, coloured by ground (blue below 0 ft to red above
+     7 ft), ground on hover ("Measuring point: ground X ft NAVD88").
+  8. Data check (`part1_projects.csv`, 54 typed seawall): not seawall
+     projects: SCALER-0895 (pump stations; seawall replacement a part),
+     SCALER-1099 (canal floodwall inside a drainage project), SCALER-1358
+     (bridge and plaza connector), SCALER-1010 (floating docks replacing
+     seawalls), SCALER-0473 (natural shoreline, resurfacing, landscaping).
+     Seawall plus large other work (cost not seawall only): 0056, 0061,
+     0494, 0509, 0514, 0517, 0566, 0568, 0599, 0618, 0857, 0972, 1578,
+     1598. Database not changed.
+  9. Parity: the fixture records Python's ground along every wall; the
+     browser picks the same points with the same median, lowest and
+     highest ground on all 89 runs, and the same damage and counts. 212
+     tests pass; lint clean. Reports: a dated note at the top of
+     `admin_what_if_part1.md`, `admin_what_if_part2.md`,
+     `seawall_waterway_rule.md`, `typical_projects_part2.md`, and the tool
+     description in part 2.
+- Decision: Adopted (items 1 to 5, 7 to 9); item 6 proposed only.
+- Reason: The user's decisions; matches how seawalls are regulated and
+  built.
+- Evidence: as above; `seawall_example_checks.py`, `bay_example_scan.py`,
+  WebKit dev view (input, presets, card text, note, warning, 148 measuring
+  points shown at Example 1).
+- Found on the way: D-222's height-above-ground input and
+  `seawall_above_ground()` are removed; Module C's example output now
+  reports ground along the wall instead.
+- To deploy: upload `shore_ground.json` (now with line, position, lon/lat),
+  `manifest.json` and `examples.json` before the code goes live.
+- Affects: `module_c_projects.py`, `module_config.json`,
+  `build_shore_ground.py`, `export_what_if.py`, `what_if_parity_fixture.py`,
+  `bay_example_scan.py`, new `seawall_example_checks.py`;
+  `whatIfEngine.js`, `whatIfMap.js`, `whatIfMap.html`, `whatIfMap.css`,
+  tests; 4 reports.

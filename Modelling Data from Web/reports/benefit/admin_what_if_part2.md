@@ -3,6 +3,18 @@
 Benefit simulator. 17 Nov 2026. Branch `admin-what-if`. Decisions D-199 and
 D-200 in `DECISIONS.md`. Plan and data: `admin_what_if_part1.md`.
 
+> **Update, 1 Dec 2026 (D-222 to D-226; not yet live).** In the What-If tool a
+> seawall is set by the **top of the wall in ft NAVD88**, the same along the
+> whole wall (default 6 ft, the minimum top that county and City of Miami
+> rules require for new seawalls; presets 5.7 ft Miami Beach and 6.0 ft). The
+> card also shows how tall that is above the ground: the median and range of
+> the USGS 3DEP ground at the measuring points (every 20 m along FEMA's
+> coastal shoreline) between the wall's two ends. Example 1 is now a Miami
+> Beach bayfront stretch near Maurice Gibb Park, 355 m from a funded seawall
+> (SCALER-0734), at a 7 ft top: $319,321 a year, 67 buildings, $2.01 per $1
+> at 7% ($0.15 at 6 ft). Part 2 runs keep their NAVD88 tops and are unchanged
+> (D-223).
+
 ## Sources
 
 | Source | What we used | Date of data | How we got it |
@@ -46,10 +58,10 @@ input we chose. The view labels each number the same way.
 | Part | What it does |
 |---|---|
 | Map | Buildings shaded by expected yearly damage today (switch on or off); 2 km squares when zoomed out; faint hollow dots for buildings the model expects water never to reach; FEMA coastal shoreline; C-8 and C-9 basins outlined and labelled "rainfall flooding modelled here only" |
-| Seawall tool | Click points along the shore, double-click or Finish. Crest slider 4 to 12 ft NAVD88 (default 6). Same "behind the wall" rule as Module C. Warnings: wall under 200 ft; line more than 500 m from FEMA's coastal shoreline; most protected buildings far from the wall (new, section 6) |
+| Seawall tool | Click points along the shore, double-click or Finish. Top-of-wall slider 4 to 12 ft NAVD88 in 0.1 ft steps (default 6; presets 5.7 Miami Beach and 6.0 City of Miami and county; D-226). The card shows the height above the ground (median and range along the wall) and warns where the top is below the ground. A "Show measuring points" switch (off by default) shows the ground points along the shoreline. Same "behind the wall" rule as Module C. Warnings: wall under 200 ft; line more than 500 m from FEMA's coastal shoreline; most protected buildings far from the wall (new, section 6) |
 | Raise homes tool | Draw an area and raise the N most damaged single-family homes there (with the count of flooding homes in the area and a "Raise all" button), or click homes one by one. Height slider 1 to 6 ft (default 3) |
 | Moving projects | Drag a wall or an area; results update as it moves |
-| Examples | Typical seawall in Miami Beach, typical elevation in Miami Shores (high damage) and in Brownsville (low damage), numbered on the map and listed with their benefit per dollar |
+| Examples | (Since D-226 Example 1 is the Miami Beach bayfront wall near Maurice Gibb Park at a 7 ft top; was the ocean-front stretch, D-212.) Typical seawall in Miami Beach, typical elevation in Miami Shores (high damage) and in Brownsville (low damage), numbered on the map and listed with their benefit per dollar |
 | Results | Damage avoided a year (low, middle, high); buildings protected; estimated residents (Census-based, usually 2 to 4 a home); cost (editable, default from typical unit costs, labelled assumed); benefit per dollar at 7% (main) and 3% (sensitivity), green at $1 or more, grey below; project life; property value shown separately; time taken |
 | Building details | Click a dot: building type, size, estimated residents, damage today, first-floor height above ground (estimated or from records), and the damage with the selected project |
 | Read this with | Tidal flooding not included (seawalls understated); rainfall only in C-8 and C-9 (inland understated); floor heights mostly estimated |

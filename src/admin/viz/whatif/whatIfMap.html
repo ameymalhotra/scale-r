@@ -35,10 +35,16 @@
     </div>
     <p class="help">Click along the blue coast line, then double-click.</p>
     <label class="slider">
-      <span>Wall height above ground <button type="button" class="q" data-tip="How tall the wall stands above the ground where it is built. The model adds the ground height at the wall (USGS lidar, 2023 to 2024) to get the top of the wall in feet above the US land datum (NAVD88), and compares that with each storm's water level.">?</button></span>
-      <output id="crest-out">3 ft</output>
-      <input type="range" id="crest" min="1" max="10" step="0.5" value="3" aria-label="Wall height above ground in feet">
+      <span>Top of the wall (ft NAVD88)</span>
+      <output id="crest-out">6 ft</output>
+      <input type="range" id="crest" min="4" max="12" step="0.1" value="6" aria-label="Top of the wall in feet NAVD88">
     </label>
+    <div class="presets" role="group" aria-label="Rule heights">
+      <button type="button" class="btn small" data-top="5.7">5.7 ft · Miami Beach</button>
+      <button type="button" class="btn small" data-top="6">6.0 ft · City of Miami, county</button>
+    </div>
+    <p class="help" id="crest-why">Starts at 6 ft NAVD88, the minimum top height county and City of Miami rules require for new seawalls. <button type="button" class="q" id="crest-tip" data-tip="Miami Beach requires 5.7 ft. Heights are measured from NAVD88, the same reference as FEMA's flood levels. The same top is used along the whole wall.">?</button></p>
+    <label class="switch sub"><input type="checkbox" id="mpoints"><span>Show measuring points</span><button type="button" class="q" data-tip="Points every 20 m along FEMA's coastal shoreline where the ground height was read from USGS lidar (2023 to 2024). Hover a point for its height. The points between a wall's two ends give its height above the ground.">?</button></label>
   </section>
 
   <section class="box tool" id="tool-elevation" aria-label="Raise homes" hidden>

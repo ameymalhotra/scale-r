@@ -78,6 +78,9 @@
     .slider { display: grid; grid-template-columns: 1fr auto; align-items: center; margin-top: 10px; font-size: 13px; color: var(--body); }
     .slider output { font-weight: 700; color: var(--ink-strong); }
     .slider input { grid-column: 1 / -1; width: 100%; margin-top: 4px; accent-color: var(--green); }
+    .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .exnote { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+    #tool-seawall .switch.sub { margin-top: 8px; }
     .field { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; font-size: 13px; color: var(--body); }
     .field input, .costrow input {
       width: 80px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink);

@@ -17,7 +17,8 @@ the source of the public Elevation layer and of the buildings' fallback in D-166
 3DEP covers the area but is empty, that is water, and NOAA there picks up values at the water's edge. A
 station with neither takes the nearest station with a value within FILL_M metres. `source` says which.
 
-Writes data/processed/benefit/shore_ground_3dep.parquet (line, x_utm, y_utm, ground_ft_navd88, source) and a
+Writes data/processed/benefit/shore_ground_3dep.parquet (line, s_m = position along the line, x_utm, y_utm,
+ground_ft_navd88, source) and a
 summary json. Must not import geopandas or pyogrio (see sample_rasters.py).
 """
 import json
@@ -60,6 +61,7 @@ def stations():
             seg = np.hypot(np.diff(x), np.diff(y))
             cum = np.r_[0, np.cumsum(seg)]
             if cum[-1] <= 0:
+                li += 1     # keep the browser's line numbering (one per part, in file order)
                 continue
             for s in np.arange(STEP_M / 2, cum[-1], STEP_M) if cum[-1] > STEP_M else [cum[-1] / 2]:
                 k = min(np.searchsorted(cum, s, side="right") - 1, len(seg) - 1)
@@ -68,9 +70,9 @@ def stations():
                 u = (s - cum[k]) / seg[k] if seg[k] else 0.0
                 px, py = x[k] + u * (x[k + 1] - x[k]), y[k] + u * (y[k + 1] - y[k])
                 dx, dy = (x[k + 1] - x[k]) / seg[k], (y[k + 1] - y[k]) / seg[k]
-                rows.append((li, px, py, -dy, dx))
+                rows.append((li, s, px, py, -dy, dx))
             li += 1
-    return pd.DataFrame(rows, columns=["line", "x", "y", "nx", "ny"])
+    return pd.DataFrame(rows, columns=["line", "s", "x", "y", "nx", "ny"])
 
 
 def sample(e, n):
@@ -228,7 +230,7 @@ def main():
         g[bad[fill]] = g[good[j[fill]]]
         src[bad[fill]] = "nearest_station"
     src[~np.isfinite(g)] = "none"
-    out = pd.DataFrame({"line": S.line, "x_utm": S.x.round(2), "y_utm": S.y.round(2),
+    out = pd.DataFrame({"line": S.line, "s_m": S.s.round(2), "x_utm": S.x.round(2), "y_utm": S.y.round(2),
                         "ground_ft_navd88": np.round(g, 2), "source": src})
     out.to_parquet(paths.SHORE_GROUND_PARQUET, index=False)
     gg = out.ground_ft_navd88.dropna()

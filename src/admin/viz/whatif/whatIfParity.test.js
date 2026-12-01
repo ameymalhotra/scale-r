@@ -5,21 +5,21 @@
  *  2. Projects: every Part 2 run in parity_fixture.json (Python Module C), damage avoided within 1%
  *     (within $1 where Python gives $0).
  *  3. Building counts (D-218): physical buildings (records at the same NSI point) must match Python exactly.
- *  4. Walls set by height above ground (D-222): the ground at the wall must match Python exactly, and the
- *     results use the top the browser computes from it.
+ *  4. Ground along each wall (D-226): the measuring points between the wall's ends, their median, lowest and
+ *     highest ground must match Python exactly.
  * Needs the private export in "Modelling Data from Web/outputs/admin_data/what_if/" (git-ignored, D-095).
  * Where it is missing the tests are skipped, not failed.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { buildingId, computeRows, elevate, makeContext, picksForIds, readTile, seawall, seawallReasons, wallBase } from './whatIfEngine.js';
+import { buildingId, computeRows, elevate, makeContext, picksForIds, readTile, seawall, seawallReasons, toUtm17, wallGround } from './whatIfEngine.js';
 
 const DIR = path.resolve(__dirname, '../../../../Modelling Data from Web/outputs/admin_data/what_if');
 const HAVE = existsSync(path.join(DIR, 'manifest.json')) && existsSync(path.join(DIR, 'parity_fixture.json'));
 const d = HAVE ? describe : describe.skip;
 
-let man; let ctx; let tiles; let fixture; let shore;
+let man; let ctx; let tiles; let fixture; let shore; let shoreUtm;
 
 function load() {
   if (tiles) return;
@@ -32,13 +32,12 @@ function load() {
   }
   fixture = JSON.parse(readFileSync(path.join(DIR, 'parity_fixture.json'), 'utf8'));
   shore = JSON.parse(readFileSync(path.join(DIR, 'shore_ground.json'), 'utf8'));
+  const gj = JSON.parse(readFileSync(path.join(DIR, 'shoreline.geojson'), 'utf8'));
+  shoreUtm = gj.features.flatMap((f) => (f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates))
+    .map((line) => line.map(([lo, la]) => toUtm17(lo, la)));
 }
 
-/** The wall top the browser uses: given in ft NAVD88, or ground at the wall + height above ground (D-222). */
-function crestOf(run) {
-  if (run.height_ft == null) return run.crest_ft;
-  return wallBase(shore, run.line, man.seawall).ground + run.height_ft;
-}
+const crestOf = (run) => run.crest_ft;
 
 d('What-If engine parity with Python', () => {
   it('reproduces expected yearly damage today for every exported building', () => {
@@ -86,15 +85,20 @@ d('What-If engine parity with Python', () => {
     writeFileSync(path.join(DIR, 'parity_result.json'), JSON.stringify({ runs: fixture.runs.length, largest_relative: largest, rows: report }, null, 1));
   });
 
-  it('finds the same ground at the wall as Python for walls set by height above ground (D-222)', () => {
+  it('picks the same measuring points along every wall as Python (D-226)', () => {
     load();
-    const runs = fixture.runs.filter((r) => r.height_ft != null);
-    expect(runs.length).toBeGreaterThan(0);
+    const runs = fixture.runs.filter((r) => r.kind === 'seawall');
     for (const run of runs) {
-      const wb = wallBase(shore, run.line, man.seawall);
-      expect(wb.how, `${run.id}: how`).toBe(run.ground_how_python);
-      expect(wb.stations, `${run.id}: stations`).toBe(run.ground_stations_python);
-      expect(Math.abs(wb.ground - run.ground_at_wall_python), `${run.id}: ground`).toBeLessThan(1e-9);
+      const py = run.ground_python;
+      const js = wallGround(shore, shoreUtm, run.line, man.seawall, run.crest_ft);
+      expect(js.how, `${run.id}: how`).toBe(py.how);
+      expect(js.points, `${run.id}: points`).toBe(py.points);
+      if (py.points) {
+        expect(Math.abs(js.groundMedian - py.ground_median), `${run.id}: median`).toBeLessThan(1e-9);
+        expect(Math.abs(js.groundMin - py.ground_min), `${run.id}: lowest`).toBeLessThan(1e-9);
+        expect(Math.abs(js.groundMax - py.ground_max), `${run.id}: highest`).toBeLessThan(1e-9);
+        expect(js.belowGroundSomewhere, `${run.id}: below ground`).toBe(py.top_below_ground_somewhere);
+      }
     }
   });
 

@@ -10,8 +10,8 @@ avoided (low, middle, high) to outputs/admin_data/what_if/parity_fixture.json (p
 - real projects: shoreline seawalls that run (stated or assumed crest, and +8 ft), port bulkheads,
   and the Miami Beach elevation SCALER-0684;
 - the two coastline-scan stretches with the largest losses avoided;
-- walls set by height above the ground at the wall (D-222): the 10 typical placements and the Example 1
-  stretch at 3 ft above ground, with Python's ground at the wall.
+- the new Example 1 (Miami Beach bayfront, 355 m from SCALER-0734, top 7 ft, D-226);
+- for every wall, Python's ground along the wall (measuring points between the wall's ends, D-226).
 src/admin/viz/whatif/whatIfParity.test.js reruns each in the browser engine.
 """
 import json
@@ -38,13 +38,10 @@ def main():
     M, A = E.M, E.M.A
     runs = []
 
-    def wall(rid, line, crest=None, height=None):
+    def wall(rid, line, crest):
         # also the reason for every flooding building near the wall, for the explanation layer parity check (D-204)
-        extra = {}
-        if height is not None:          # height above the ground at the wall (D-222)
-            base, n, how = M.wall_base(line)
-            crest = base + height
-            extra = {"height_ft": float(height), "ground_at_wall_python": base, "ground_stations_python": n, "ground_how_python": how}
+        # and the ground along the wall (D-226)
+        extra = {"ground_python": M.wall_ground(line, float(crest))}
         t, r = M.seawall_reasons(line, crest)
         by_b, mixed = mc.building_reasons(t)   # one reason per building (D-218)
         runs.append({"id": rid, "kind": "seawall", "line": [[float(a), float(b)] for a, b in line], "crest_ft": float(crest),
@@ -71,7 +68,6 @@ def main():
     for sid, line in lines.items():
         for crest in (6.0, 8.0):
             wall(f"typical {sid} +{crest:g} ft", line, crest)
-        wall(f"typical {sid} 3 ft above ground", line, height=3.0)
     # two strongest coastline-scan stretches
     scan = pd.read_csv(tp.OUT / "part2_seawall_scan.csv").sort_values("avoided_mid", ascending=False).head(2)
     scan_lines = {}
@@ -117,10 +113,13 @@ def main():
     place = dict(zip(b.id, b.place))
     # the scan names this stretch "Unincorporated Miami-Dade" because the FEMA shoreline runs just outside the city
     # outline, but the wall and every building behind it are on the Miami Beach ocean front (D-212)
-    best_line, _ = scan_lines[1]
-    wall("example B1 3 ft above ground", best_line, height=3.0)
-    # D-222: the example wall is set by its height above the ground at the wall (was a top of +8 ft NAVD88)
-    ex = [{"id": "B1", "kind": "seawall", "label": "Seawall on the strongest stretch of coast, Miami Beach (3 ft above ground)", "line": [[float(a), float(c)] for a, c in best_line], "height_ft": 3.0},
+    # D-226: Example 1 is a Miami Beach bayfront stretch 355 m from a funded seawall (SCALER-0734), top 7 ft NAVD88
+    chk = json.loads((tp.OUT / "seawall_example_checks.json").read_text())
+    ex1_line = [[float(a), float(c)] for a, c in chk["new_example_1_line"]]
+    wall("example B1 +7 ft", ex1_line, 7.0)
+    wall("example B1 +6 ft", ex1_line, 6.0)
+    ex = [{"id": "B1", "kind": "seawall", "label": "Seawall on the Miami Beach bayfront, near Maurice Gibb Park (+7 ft)", "line": ex1_line,
+           "crest_ft": 7.0, "note": "Example uses 7 ft, 1 ft above the 6 ft minimum. At 6 ft this wall returns $0.15 per $1."},
           {"id": "E4", "kind": "elevation", "label": f"Typical elevation, {place['E4']} (high damage)", "raise_ft": 3.0, **home("E4")},
           {"id": "E8", "kind": "elevation", "label": f"Typical elevation, {place['E8']} (low damage)", "raise_ft": 3.0, **home("E8")}]
     (paths.ADMIN_WHAT_IF_DIR / "examples.json").write_text(json.dumps(ex, indent=1))

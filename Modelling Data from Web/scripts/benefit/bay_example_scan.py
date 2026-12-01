@@ -10,7 +10,7 @@ shoreline point on it. Each kept stretch is run in Module C with a top of 6, 7 a
 
 Cost as in the What-If tool: $3,500 per ft (550 ft: $1,925,000), 50 years, maintenance 1% a year, 7%
 (benefit per dollar from typical_projects_part2.ratio, the same formula as the browser). Ground at the wall
-by the D-222 rule. Nearest SCALE-R database seawall project (part1_projects.csv, type seawall, usable
+by the D-226 rule (points between the wall's ends). Nearest SCALE-R database seawall project (part1_projects.csv, type seawall, usable
 location) and its distance.
 
 Writes outputs/benefit/typical_projects/bay_example_scan.csv and bay_example_scan_top.json.
@@ -84,7 +84,8 @@ def main():
             r[f"buildings_{top:g}"] = res["buildings_protected"]
             r[f"residents_{top:g}"] = float(E.res.reindex(per.fd_id[red > 0]).sum())
             r[f"bcr_{top:g}"] = tp.ratio("seawall", a["mid"], COST)
-        g_, nst, how = M.wall_base(line)
+        gw = M.wall_ground(line)
+        g_, nst, how = gw["ground_median"], gw["points"], gw["how"]
         dd = distance(ppts, seg)
         j = int(np.argmin(dd))
         lon, lat = to_ll.transform(p.x, p.y)

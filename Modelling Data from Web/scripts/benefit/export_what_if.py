@@ -268,13 +268,17 @@ def check(A, B):
 
 
 def write_shore_ground():
-    """Ground along the coastal shoreline (D-222), for the wall height above ground: stations with a value, in the
-    same order and rounding as module_c_projects.Model.shore, so the browser takes the same median."""
+    """Measuring points along the coastal shoreline (D-222, D-226) for the height above ground shown with a wall: points
+    with a value, in the same order and rounding as module_c_projects.Model.shore, so the browser picks the same."""
     d = pd.read_parquet(paths.SHORE_GROUND_PARQUET)
     d = d[d.ground_ft_navd88.notna()]
-    out = {"about": "Ground at the coastal shoreline, ft NAVD88, USGS 3DEP 1 m (NOAA 3 m outside the 3DEP tiles). D-222.",
-           "crs": "EPSG:26917", "x": d.x_utm.round(2).tolist(), "y": d.y_utm.round(2).tolist(),
-           "ground": d.ground_ft_navd88.round(2).tolist()}
+    from pyproj import Transformer as _T
+    lon, lat = _T.from_crs("EPSG:26917", "EPSG:4326", always_xy=True).transform(d.x_utm.to_numpy(), d.y_utm.to_numpy())
+    out = {"about": "Measuring points along the coastal shoreline: ground ft NAVD88, USGS 3DEP 1 m (NOAA 3 m outside the 3DEP "
+                    "tiles). line = shoreline part in shoreline.geojson order, s = metres along it. D-222, D-226.",
+           "crs": "EPSG:26917", "line": d.line.astype(int).tolist(), "s": d.s_m.round(2).tolist(),
+           "x": d.x_utm.round(2).tolist(), "y": d.y_utm.round(2).tolist(),
+           "lon": np.round(lon, 6).tolist(), "lat": np.round(lat, 6).tolist(), "ground": d.ground_ft_navd88.round(2).tolist()}
     (OUT / "shore_ground.json").write_text(json.dumps(out, separators=(",", ":")))
     return len(d)
 

@@ -9,6 +9,21 @@ rule) and D-203 (this update) in `DECISIONS.md`. Scripts
 `part2_typical_placements.csv`, `part2_seawall_scan.csv`,
 `hma_elevation_summary.json`, `part2_summary.json`).
 
+> **Update, 1 Dec 2026 (D-222 to D-226; not yet live).** In the What-If tool a
+> seawall is set by the **top of the wall in ft NAVD88**, the same along the
+> whole wall (default 6 ft, the minimum top that county and City of Miami
+> rules require for new seawalls; presets 5.7 ft Miami Beach and 6.0 ft). The
+> card also shows how tall that is above the ground: the median and range of
+> the USGS 3DEP ground at the measuring points (every 20 m along FEMA's
+> coastal shoreline) between the wall's two ends. Example 1 is now a Miami
+> Beach bayfront stretch near Maurice Gibb Park, 355 m from a funded seawall
+> (SCALER-0734), at a 7 ft top: $319,321 a year, 67 buildings, $2.01 per $1
+> at 7% ($0.15 at 6 ft). Part 2 runs keep their NAVD88 tops and are unchanged
+> (D-223).
+> Also new: a bay-side scan (D-225; no bay stretch pays back at 6 ft, best
+> $0.74; 6 do at 7 ft and 20 at 8 ft) and a proposed height-based cost
+> (D-226, not applied: about +4% of cost per foot of top above 6 ft).
+
 ## Sources
 
 | Source | What we used | Date of data | How we got it |

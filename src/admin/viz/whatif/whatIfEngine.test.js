@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { SETTINGS, fromUtm17, annuity, benefitPerDollar, eydFromLosses, inRing, interp, lineLength, pointLineDist, prepareCurves, snapToShore, toUtm17 } from './whatIfEngine.js';
+import { SETTINGS, alongLine, annuity, benefitPerDollar, eydFromLosses, fromUtm17, inRing, interp, lineLength, pointLineDist, prepareCurves, snapToShore, toUtm17, wallGround } from './whatIfEngine.js';
 
 describe('What-If engine building blocks', () => {
   it('interpolates like numpy, held flat beyond the ends', () => {
@@ -77,5 +77,35 @@ describe('What-If engine building blocks', () => {
       expect(Math.abs(lo - lon) * 100000).toBeLessThan(0.01);   // degrees x 100 km, about metres
       expect(Math.abs(la - lat) * 111000).toBeLessThan(0.01);
     }
+  });
+});
+
+// D-226: the wall's measuring points are those between its two ends along the shoreline, not a distance band
+describe('ground along a wall', () => {
+  // a straight shoreline 1 km long, running east from (580000, 2850000); measuring points every 20 m
+  const part = [[580000, 2850000], [581000, 2850000]];
+  const n = 50;
+  const shore = { line: Array(n).fill(0), s: Array.from({ length: n }, (_, i) => 10 + 20 * i),
+    x: Array.from({ length: n }, (_, i) => 580010 + 20 * i), y: Array(n).fill(2850000),
+    ground: Array.from({ length: n }, (_, i) => i / 10) };
+  const toLonLat = (x) => fromUtm17(x, 2850000);
+  const cfg = { wall_ground_fallback_m: 500 };
+
+  it('measures position along a line', () => {
+    expect(alongLine(part, 580250, 2850030)).toBeCloseTo(250, 6);
+    expect(alongLine(part, 579000, 2850000)).toBe(0);
+  });
+
+  it('takes only the points between the ends of the wall', () => {
+    const wall = [toLonLat(580205), toLonLat(580375)];   // from 205 m to 375 m: points at 210, 230, ..., 370
+    const g = wallGround(shore, [part], wall, cfg, 3);
+    expect(g.points).toBe(9);
+    expect(g.how).toBe('between_wall_ends');
+    expect(g.groundMin).toBeCloseTo(1.0, 9);
+    expect(g.groundMax).toBeCloseTo(1.8, 9);
+    expect(g.groundMedian).toBeCloseTo(1.4, 9);
+    expect(g.heightMedian).toBeCloseTo(1.6, 9);
+    expect(g.belowGroundSomewhere).toBe(false);
+    expect(wallGround(shore, [part], wall, cfg, 1.5).belowGroundSomewhere).toBe(true);
   });
 });
