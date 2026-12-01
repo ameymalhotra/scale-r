@@ -5820,6 +5820,6 @@ D-113.
   funded), 930 m; a second stretch 355 m from it gives $2.01 at 7 ft.
 - Found on the way: SCALER-0895 ("MIC Pump Station Stormwater
   improvements") is typed as a seawall in `part1_projects.csv`; worth
-  checking. The 6 to 7 ft jump is large because many bayfront storms peak
-  between 6 and 7 ft NAVD88.
+  checking. The 6 to 7 ft jump is large, probably because many bayfront
+  storm levels fall between 6 and 7 ft NAVD88 (not checked yet).
 - Affects: new script `scripts/benefit/bay_example_scan.py`; no tool change.
