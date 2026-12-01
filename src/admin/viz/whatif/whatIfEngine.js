@@ -256,7 +256,7 @@ function midpoint(line) {
 }
 
 /**
- * Ground along a wall (Model.wall_ground, D-226). The wall sits on the shoreline part nearest its midpoint; the
+ * Ground along a wall (Model.wall_ground, D-227). The wall sits on the shoreline part nearest its midpoint; the
  * measuring points of that part whose position lies between the positions of the wall's two ends are the wall's
  * points. With none, the nearest point within wall_ground_fallback_m. Only shown to the user: the flood test uses
  * the top in ft NAVD88.

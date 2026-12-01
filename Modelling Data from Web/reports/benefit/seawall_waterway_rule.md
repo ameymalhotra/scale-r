@@ -5,7 +5,7 @@ Benefit simulator. 17 Nov 2026. Branch `admin-what-if`. Scripts
 in `outputs/benefit/typical_projects/D202_*.csv` and `D202_summary.json`
 (before: `outputs/benefit/typical_projects/before_D202/`).
 
-> **Update, 1 Dec 2026 (D-222 to D-226; not yet live).** In the What-If tool a
+> **Update, 1 Dec 2026 (D-222 to D-227; not yet live).** In the What-If tool a
 > seawall is set by the **top of the wall in ft NAVD88**, the same along the
 > whole wall (default 6 ft, the minimum top that county and City of Miami
 > rules require for new seawalls; presets 5.7 ft Miami Beach and 6.0 ft). The

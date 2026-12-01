@@ -9,7 +9,7 @@ and B for those rows only, using module_b_eyd.compute).
 
 Seawall or surge barrier: the user gives an alignment (a line, lon/lat) and the
 top of the wall in ft NAVD88, the datum of the storm water levels, the same top
-along the whole wall (D-226; regulations set seawall tops this way). How tall
+along the whole wall (D-227; regulations set seawall tops this way). How tall
 that is above the ground is reported, not used in the flood test:
 wall_ground() takes the measuring points (every 20 m along the coastal
 shoreline, 3DEP ground, build_shore_ground.py) that lie between the wall's two
@@ -101,7 +101,7 @@ class Model:
 
     @property
     def shore(self):
-        """Measuring points with a ground value, as exported (D-222, D-226): line (shoreline part, file order),
+        """Measuring points with a ground value, as exported (D-222, D-227): line (shoreline part, file order),
         s (m along it), x, y (UTM 17N m), ground (ft NAVD88); and the shoreline parts as UTM LineStrings."""
         if self._shore is None:
             d = pd.read_parquet(paths.SHORE_GROUND_PARQUET)
@@ -118,7 +118,7 @@ class Model:
         return self._shore
 
     def wall_ground(self, line_lonlat, top_ft=None):
-        """Ground along a wall (D-226). The wall sits on the shoreline part nearest its midpoint; the measuring
+        """Ground along a wall (D-227). The wall sits on the shoreline part nearest its midpoint; the measuring
         points of that part whose position lies between the positions of the wall's two ends are the wall's points.
         With none, the nearest point within wall_ground_fallback_m. Returns median, lowest and highest ground
         (ft NAVD88), the number of points and how they were found; with top_ft also the height above the ground."""
@@ -354,7 +354,7 @@ def main():
         R[f"seawall_crest_{crest:g}ft"] = r
     r3, _ = M.seawall(ex1["line"], 8.0, slr=2.0)
     R["seawall_crest_8ft_with_2ft_slr"] = r3
-    # how tall the wall stands above the ground along its length (D-226)
+    # how tall the wall stands above the ground along its length (D-227)
     R["seawall_ground_along_wall"] = {f"top_{c:g}ft": M.wall_ground(ex1["line"], c) for c in (6.0, 8.0)}
     R["seawall_example"] = {"place_at_midpoint": place_of(*mid), "water_body": ex1["water"],
                             "line_lonlat": [[round(a, 6), round(b, 6)] for a, b in ex1["line"]],

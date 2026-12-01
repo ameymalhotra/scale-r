@@ -10,7 +10,7 @@ shoreline point on it. Each kept stretch is run in Module C with a top of 6, 7 a
 
 Cost as in the What-If tool: $3,500 per ft (550 ft: $1,925,000), 50 years, maintenance 1% a year, 7%
 (benefit per dollar from typical_projects_part2.ratio, the same formula as the browser). Ground at the wall
-by the D-226 rule (points between the wall's ends). Nearest SCALE-R database seawall project (part1_projects.csv, type seawall, usable
+by the D-227 rule (points between the wall's ends). Nearest SCALE-R database seawall project (part1_projects.csv, type seawall, usable
 location) and its distance.
 
 Writes outputs/benefit/typical_projects/bay_example_scan.csv and bay_example_scan_top.json.

@@ -1,9 +1,9 @@
-"""Checks for the bay-side Example 1 and the wall ground rule (D-226). Analysis only.
+"""Checks for the bay-side Example 1 and the wall ground rule (D-227). Analysis only.
 
     /Users/.../Climate-Resilience---Miami-Dade/.venv/bin/python -I scripts/benefit/seawall_example_checks.py
 
 1. Measuring points per wall under the old rule (points within 15 m of the wall, D-222) and the new rule
-   (points between the wall's two ends along the shoreline, D-226), for the old and new Example 1 and the 10
+   (points between the wall's two ends along the shoreline, D-227), for the old and new Example 1 and the 10
    typical walls; median ground and height above ground of a 6 ft NAVD88 top under each.
 2. FEMA's storm water levels (10, 25, 50, 100, 500-year; highest coastal source, ft NAVD88) at the buildings
    behind the wall for the new Example 1 stretch and the best bay stretch (#1, D-225), and which storms a 6, 7

@@ -77,7 +77,7 @@ export function mount() {
   let damageExpr = STILL_FLOODS;
   let emode = 'area';
   let why = false;
-  let showPoints = false;  // measuring points along the shoreline (D-226), off by default
+  let showPoints = false;  // measuring points along the shoreline (D-227), off by default
   let showLinks = true;   // lines to nearest water on by default once Show why is on; drawn only for buildings behind the wall (D-217, D-220)
   const BEHIND_WALL = new Set(['protected', 'overtopped']);
   let drawing = null;           // {kind: 'wall' | 'area' | 'click', pts: [[lon, lat], ...]}
@@ -128,7 +128,7 @@ export function mount() {
     map.addSource('wi-buildings', { type: 'geojson', data: EMPTY });
     map.addSource('wi-dry', { type: 'geojson', data: EMPTY });
     map.addSource('wi-shore', { type: 'geojson', data: geo.shore });
-    // measuring points (D-226): ground read from USGS lidar every 20 m along the shoreline, off by default
+    // measuring points (D-227): ground read from USGS lidar every 20 m along the shoreline, off by default
     map.addSource('wi-mpoints', { type: 'geojson', data: { type: 'FeatureCollection', features: shoreGround.lon.map((lo, i) => (
       { type: 'Feature', properties: { g: shoreGround.ground[i] }, geometry: { type: 'Point', coordinates: [lo, shoreGround.lat[i]] } })) } });
     map.addSource('wi-basins', { type: 'geojson', data: basins });
@@ -205,7 +205,7 @@ export function mount() {
       { type: 'Feature', properties: { eyd: t.eyd_mid }, geometry: { type: 'Polygon', coordinates: [[...t.square, t.square[0]]] } })) };
   }
 
-  /** "Top 6 ft NAVD88 · about 2.0 ft above the ground (1.2 to 3.4 ft along the wall)" (D-226). */
+  /** "Top 6 ft NAVD88 · about 2.0 ft above the ground (1.2 to 3.4 ft along the wall)" (D-227). */
   function heightText(p) {
     const g = p.ground;
     const top = `top ${p.crest} ft NAVD88`;
@@ -341,7 +341,7 @@ export function mount() {
         p.line = snap ? snap.line : p.drawn;
         p.snapM = snap ? snap.movedM : null;
       }
-      // the input is the top in ft NAVD88, like the storm levels; how tall that is above the ground is shown only (D-226)
+      // the input is the top in ft NAVD88, like the storm levels; how tall that is above the ground is shown only (D-227)
       p.ground = wallGround(shoreGround, shoreUtm, p.line, man.seawall, p.crest);
       await store.ensure(seawallTileKeys(p.line, man));
       // the reason for every flooding building near the wall, same rule as Module C (D-204)
@@ -689,7 +689,7 @@ export function mount() {
     if (t.closest('[data-tool]')) setTool(t.closest('[data-tool]').dataset.tool);
     else if (t.closest('[data-emode]')) { emode = t.closest('[data-emode]').dataset.emode; cancelDrawing(); renderElevHelp(); }
     else if (t.closest('[data-top]')) {
-      // rule heights (D-226): Miami Beach 5.7 ft, City of Miami and county 6.0 ft
+      // rule heights (D-227): Miami Beach 5.7 ft, City of Miami and county 6.0 ft
       const v = Number(t.closest('[data-top]').dataset.top);
       $('crest').value = String(v); $('crest-out').textContent = `${v} ft`;
       const p = projects[sel];

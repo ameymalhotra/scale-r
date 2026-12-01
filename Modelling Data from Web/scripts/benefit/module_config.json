@@ -147,7 +147,7 @@
       "max_distance_from_wall_m": 1000,
       "note": "D-202: a building is protected only if its nearest open water is the coastal shoreline behind the wall (not a canal, creek or inner waterway, FEMA 2027 water lines) and it is within 1 km of the wall",
       "wall_ground_fallback_m": 500,
-      "wall_ground_note": "D-226: the input is the wall top in ft NAVD88 (default 6). Height above the ground is shown only: measuring points between the wall's two ends along the shoreline part nearest its midpoint; with none, the nearest point within wall_ground_fallback_m."
+      "wall_ground_note": "D-227: the input is the wall top in ft NAVD88 (default 6). Height above the ground is shown only: measuring points between the wall's two ends along the shoreline part nearest its midpoint; with none, the nearest point within wall_ground_fallback_m."
     },
     "elevation": {
       "default_raise_ft": 3.0

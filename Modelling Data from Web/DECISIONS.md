@@ -5824,7 +5824,7 @@ D-113.
   storm levels fall between 6 and 7 ft NAVD88 (not checked yet).
 - Affects: new script `scripts/benefit/bay_example_scan.py`; no tool change.
 
-### D-226. Seawall input is the top in ft NAVD88; height above ground shown; new Example 1
+### D-227. Seawall input is the top in ft NAVD88; height above ground shown; new Example 1
 
 - Date: 1 Dec 2026. Status: Done on branch `wall-height-above-ground`, not
   pushed or deployed. Decided by: the user (input, default, presets,

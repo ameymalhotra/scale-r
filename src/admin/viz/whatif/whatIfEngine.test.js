@@ -80,7 +80,7 @@ describe('What-If engine building blocks', () => {
   });
 });
 
-// D-226: the wall's measuring points are those between its two ends along the shoreline, not a distance band
+// D-227: the wall's measuring points are those between its two ends along the shoreline, not a distance band
 describe('ground along a wall', () => {
   // a straight shoreline 1 km long, running east from (580000, 2850000); measuring points every 20 m
   const part = [[580000, 2850000], [581000, 2850000]];

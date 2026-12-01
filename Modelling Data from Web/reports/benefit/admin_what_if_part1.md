@@ -6,7 +6,7 @@ Benefit simulator. 17 Nov 2026. Branch `admin-what-if` (created from
 `outputs/admin_data/what_if/`, which git ignores, so they are never
 committed and never in a build.
 
-> **Update, 1 Dec 2026 (D-222 to D-226; not yet live).** In the What-If tool a
+> **Update, 1 Dec 2026 (D-222 to D-227; not yet live).** In the What-If tool a
 > seawall is set by the **top of the wall in ft NAVD88**, the same along the
 > whole wall (default 6 ft, the minimum top that county and City of Miami
 > rules require for new seawalls; presets 5.7 ft Miami Beach and 6.0 ft). The

@@ -10,8 +10,8 @@ avoided (low, middle, high) to outputs/admin_data/what_if/parity_fixture.json (p
 - real projects: shoreline seawalls that run (stated or assumed crest, and +8 ft), port bulkheads,
   and the Miami Beach elevation SCALER-0684;
 - the two coastline-scan stretches with the largest losses avoided;
-- the new Example 1 (Miami Beach bayfront, 355 m from SCALER-0734, top 7 ft, D-226);
-- for every wall, Python's ground along the wall (measuring points between the wall's ends, D-226).
+- the new Example 1 (Miami Beach bayfront, 355 m from SCALER-0734, top 7 ft, D-227);
+- for every wall, Python's ground along the wall (measuring points between the wall's ends, D-227).
 src/admin/viz/whatif/whatIfParity.test.js reruns each in the browser engine.
 """
 import json
@@ -40,7 +40,7 @@ def main():
 
     def wall(rid, line, crest):
         # also the reason for every flooding building near the wall, for the explanation layer parity check (D-204)
-        # and the ground along the wall (D-226)
+        # and the ground along the wall (D-227)
         extra = {"ground_python": M.wall_ground(line, float(crest))}
         t, r = M.seawall_reasons(line, crest)
         by_b, mixed = mc.building_reasons(t)   # one reason per building (D-218)
@@ -113,7 +113,7 @@ def main():
     place = dict(zip(b.id, b.place))
     # the scan names this stretch "Unincorporated Miami-Dade" because the FEMA shoreline runs just outside the city
     # outline, but the wall and every building behind it are on the Miami Beach ocean front (D-212)
-    # D-226: Example 1 is a Miami Beach bayfront stretch 355 m from a funded seawall (SCALER-0734), top 7 ft NAVD88
+    # D-227: Example 1 is a Miami Beach bayfront stretch 355 m from a funded seawall (SCALER-0734), top 7 ft NAVD88
     chk = json.loads((tp.OUT / "seawall_example_checks.json").read_text())
     ex1_line = [[float(a), float(c)] for a, c in chk["new_example_1_line"]]
     wall("example B1 +7 ft", ex1_line, 7.0)

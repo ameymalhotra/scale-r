@@ -5,7 +5,7 @@
  *  2. Projects: every Part 2 run in parity_fixture.json (Python Module C), damage avoided within 1%
  *     (within $1 where Python gives $0).
  *  3. Building counts (D-218): physical buildings (records at the same NSI point) must match Python exactly.
- *  4. Ground along each wall (D-226): the measuring points between the wall's ends, their median, lowest and
+ *  4. Ground along each wall (D-227): the measuring points between the wall's ends, their median, lowest and
  *     highest ground must match Python exactly.
  * Needs the private export in "Modelling Data from Web/outputs/admin_data/what_if/" (git-ignored, D-095).
  * Where it is missing the tests are skipped, not failed.
@@ -85,7 +85,7 @@ d('What-If engine parity with Python', () => {
     writeFileSync(path.join(DIR, 'parity_result.json'), JSON.stringify({ runs: fixture.runs.length, largest_relative: largest, rows: report }, null, 1));
   });
 
-  it('picks the same measuring points along every wall as Python (D-226)', () => {
+  it('picks the same measuring points along every wall as Python (D-227)', () => {
     load();
     const runs = fixture.runs.filter((r) => r.kind === 'seawall');
     for (const run of runs) {
