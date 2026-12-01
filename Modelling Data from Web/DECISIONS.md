@@ -6076,8 +6076,62 @@ D-113.
   (Chromium) at desktop width and 375 x 812: grid by default, hover, click,
   few-building square, fade at 12.5 and 13.2. 214 tests pass, lint clean,
   build clean. Not checked in Safari or on a real phone.
+- Update (1 Dec 2026, the user approved D-229 and asked for a smaller first
+  download at zoom 12): the map already loaded only tiles touching the
+  screen, so the fade now starts at zoom 12.5 (grid out, buildings in, both
+  ending at 13) and the tile cap is 120. Worst first download of building
+  tiles for one screen (sliding the screen over the county in 500 m steps,
+  tile sizes from the manifest):
+
+  | Start | 1920 x 1080 | 1440 x 900 | Phone 375 x 812 |
+  |---|---|---|---|
+  | Zoom 12 (first version) | 14.0 MB, 169 tiles | 11.9 MB, 122 tiles | 5.7 MB, 40 tiles |
+  | Zoom 12.5 (now) | 10.7 MB, 101 tiles | 8.5 MB, 70 tiles | 3.7 MB, 24 tiles |
+  | Zoom 13 (before D-229) | 7.4 MB, 60 tiles | 5.1 MB, 40 tiles | 2.5 MB, 15 tiles |
+
+  Before D-229 the cap was 36 tiles, below the 60 a 1920 x 1080 screen
+  needs at zoom 13, so large screens showed gaps. M14 now says the CDC rule
+  is about persons and is adapted here to buildings.
 - Affects: new `scripts/benefit/what_if_grid.py`,
   `src/admin/viz/whatif/whatIfGrid.js`, `whatIfGridParity.test.js`;
   `whatIfMap.js`, `whatIfMap.css`. New private file `grid.json` must be
   uploaded to the admin bucket before deploy. Supersedes the 2 km grid
   under "Show why". `whatif-satellite` (D-226) also edits `whatIfMap.js`.
+
+### D-230. Seawall cost in the tool: $3,489 per foot, with a low and high cost
+
+- Date: 1 Dec 2026. Status: Done on branch `whatif-grid`, not pushed or
+  deployed. Decided by: the user (adopts the D-228 proposal).
+- What happened: D-228 built a dataset of public seawall projects and
+  proposed a default and range; the tool still used $3,500 per foot with no
+  cost range.
+- What is wrong: The old default rested on 2 to 3 projects, and benefit per
+  dollar showed no cost uncertainty.
+- How we are fixing it:
+  1. Default $3,489 per foot (median of the 5 seawall-only replacement or
+     new projects with a stated length and cost, 2025 dollars, D-228); low
+     $2,801 and high $5,037 (25th and 75th percentiles). Same cost for every
+     height (only 1 project states its new top; a height test needs about
+     20).
+  2. Details, "Cost source": "$3,489 per foot of wall: median of 5 local
+     public seawall projects (2025 dollars); range $2,801 to $5,037 per foot
+     (25th to 75th percentile). Same cost for every height."
+  3. Details, new row "With the cost range": benefit per dollar at 7% with
+     the high and the low cost and middle damage. Shown only while the
+     cost is the typical one (not after the user types a cost).
+  4. About: costs from public seawall projects in Miami-Dade and Broward.
+- Decision: Adopted.
+- Reason: The user's decision; the estimate is documented project by
+  project (D-228, vault M13).
+- Evidence: Example 1 (Miami Beach bayfront, 550 ft, top 7 ft): cost
+  $1,920,092 (was $1,925,000); $2.02 per $1 at 7% (was $2.01); with the
+  cost range $1.40 to $2.51; low to high damage $1.05 to $10.32. Its card
+  note "At 6 ft this wall returns $0.15 per $1" still holds ($0.149).
+  What-If tests pass (engine test checks the three values).
+- Not changed: the Part 2 and analysis scripts (`typical_projects_part2.py`,
+  `bay_example_scan.py`, `closed_system_miami_beach.py`) still use $3,500
+  per foot, so reports made from them differ from the tool by 0.3% in cost.
+  Fort Lauderdale's Seawall Master Plan 2024 projects are to be added when
+  the user has downloaded it.
+- Affects: `src/admin/viz/whatif/whatIfEngine.js` (SETTINGS),
+  `whatIfMap.js`, `whatIfEngine.test.js`.

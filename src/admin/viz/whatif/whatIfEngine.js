@@ -532,7 +532,9 @@ export function topHomes(tiles, ring, n, ctx) {
 // ------------------------------------------------------------------ money
 
 export const SETTINGS = {
-  seawall: { life: 50, maint: 0.01, unitCost: 3500, unit: 'ft' },
+  // seawall cost (D-228): median of 5 local public seawall-only projects, 2025 dollars; low and high are the 25th and
+  // 75th percentiles (seawall_cost_estimate.py); the same for every height (only 1 project states its new top)
+  seawall: { life: 50, maint: 0.01, unitCost: 3489, unitCostLow: 2801, unitCostHigh: 5037, unit: 'ft' },
   elevation: { life: 30, maint: 0, unitCost: 254000, unit: 'home' },
   rates: { main: 0.07, sensitivity: 0.031 },   // 7%: FEMA now; 3.1%: FEMA in 2023 and 2024 (D-210)
 };

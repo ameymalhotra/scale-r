@@ -52,6 +52,8 @@ describe('What-If engine building blocks', () => {
     expect(benefitPerDollar('seawall', 228964, 1.76e6, 0.03)).toBeCloseTo(2.66, 2);
     // the view's comparison rate is FEMA's 2023 and 2024 rate, 3.1% (D-210)
     expect(SETTINGS.rates).toEqual({ main: 0.07, sensitivity: 0.031 });
+    // D-228: median and 25th to 75th percentile of 5 local seawall-only projects, 2025 dollars
+    expect(SETTINGS.seawall).toMatchObject({ unitCost: 3489, unitCostLow: 2801, unitCostHigh: 5037 });
     expect(benefitPerDollar('seawall', 228964, 1.76e6, 0.031)).toBeCloseTo(2.62, 2);
   });
 

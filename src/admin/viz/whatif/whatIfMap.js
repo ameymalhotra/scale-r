@@ -19,8 +19,8 @@ const FT = 0.3048;
 const SHORT_WALL_FT = 200;
 const MAX_SHORE_M = 500;
 const BUILDING_ZOOM = 13;   // buildings fully shown; the 1 km summary grid is gone (D-229)
-const FADE_ZOOM = 12;       // from here the grid fades out and the buildings fade in (D-229)
-const MAX_VIEW_TILES = 200; // zoom 12 on a 1920 x 1080 screen spans about 33 x 19 km: up to 18 x 11 = 198 tiles of 2 km (D-229)
+const FADE_ZOOM = 12.5;     // from here the grid fades out and the buildings fade in; 12.5 not 12 cuts the worst first download from 14.0 to 10.7 MB (D-229)
+const MAX_VIEW_TILES = 120; // worst case at zoom 12.5 on a 1920 x 1080 screen: 101 tiles with buildings, 10.7 MB (D-229)
 const DAMAGE_STOPS = [[0, '#d9dde1'], [100, '#fdd49e'], [1000, '#fc8d59'], [10000, '#d7301f'], [50000, '#7f0000']];
 const STILL_FLOODS = '#a3acb4';
 const PROTECTED = '#1a7f4b';
@@ -40,7 +40,7 @@ function aboutHtml() {
     <div class="about-head"><h2>About this tool</h2><button type="button" class="btn small" id="about-close">Close</button></div>
     <ul class="about-list">
       <li><b>What it does:</b> place a seawall or raise homes, and see how much flood damage it prevents each year and whether that pays back its cost.</li>
-      <li><b>Data:</b> buildings from the national building inventory; storm water levels from FEMA's 2027 Miami-Dade flood study; costs from funded Miami-Dade seawalls and FEMA home-raising grants.</li>
+      <li><b>Data:</b> buildings from the national building inventory; storm water levels from FEMA's 2027 Miami-Dade flood study; costs from public seawall projects in Miami-Dade and Broward and FEMA home-raising grants.</li>
       <li><b>How projects work:</b> a seawall keeps sea water out up to its top (in feet NAVD88, the same along the whole wall; the card says how tall that is above the ground, from USGS lidar), for buildings behind it whose nearest water is that shore, within 1 km. Raising a home lifts its first floor.</li>
       <li><b>Benefit per dollar:</b> damage prevented over the project's life (50 years for a wall, 30 for a home), discounted at 7% a year as FEMA does, divided by the cost. Above $1, it pays back.</li>
       <li><b>Main limits:</b> rainfall flooding is modelled only in two basins (C-8 and C-9); floor heights are mostly estimated; high-tide (king tide) flooding is not included.</li>
@@ -527,6 +527,11 @@ export function mount() {
     const b3 = benefitPerDollar(p.kind, r.avoided.mid, p.cost, SETTINGS.rates.sensitivity);
     const b7lo = benefitPerDollar(p.kind, r.avoided.low, p.cost, SETTINGS.rates.main);
     const b7hi = benefitPerDollar(p.kind, r.avoided.high, p.cost, SETTINGS.rates.main);
+    // cost range (D-228): seawalls at the typical cost only; a higher cost gives a lower benefit per dollar
+    const costRange = p.kind === 'seawall' && !p.costEdited && s.unitCostLow
+      ? { lo: p.lengthFt * s.unitCostLow, hi: p.lengthFt * s.unitCostHigh } : null;
+    const b7cHi = costRange ? benefitPerDollar(p.kind, r.avoided.mid, costRange.lo, SETTINGS.rates.main) : NaN;
+    const b7cLo = costRange ? benefitPerDollar(p.kind, r.avoided.mid, costRange.hi, SETTINGS.rates.main) : NaN;
     const chips = [];
     const notes = [];
     let what;
@@ -557,7 +562,9 @@ export function mount() {
     }
     const areaLine = p.kind === 'elevation' && p.mode === 'area' && p.available
       ? `<p class="line">The ${p.homes === 1 ? 'most damaged' : `${fmt(p.homes)} most damaged`} of ${plural(p.available, 'flooding home', 'flooding homes')} here.${p.homes < p.available ? ` <button type="button" class="linkbtn" id="raise-all">Raise all ${fmt(p.available)}</button>` : ''}</p>` : '';
-    const unit = p.kind === 'seawall' ? `$${SETTINGS.seawall.unitCost.toLocaleString('en-US')} per foot of wall (median of funded Miami-Dade seawalls)` : `$${SETTINGS.elevation.unitCost.toLocaleString('en-US')} per home (median FEMA home-raising grant in South Florida, 2025 dollars)`;
+    const usd = (v) => `$${v.toLocaleString('en-US')}`;
+    const unit = p.kind === 'seawall'
+      ? `${usd(s.unitCost)} per foot of wall: median of 5 local public seawall projects (2025 dollars); range ${usd(s.unitCostLow)} to ${usd(s.unitCostHigh)} per foot (25th to 75th percentile). Same cost for every height.` : `$${SETTINGS.elevation.unitCost.toLocaleString('en-US')} per home (median FEMA home-raising grant in South Florida, 2025 dollars)`;
     const good = b7 >= 1;
     const share = r.valueBasePublished > 0 ? r.valueChangePublished / r.valueBasePublished : 0;
     el.innerHTML = `
@@ -581,6 +588,7 @@ export function mount() {
           <tr><th>Damage today, these buildings</th><td>${money(r.before.mid)} a year</td></tr>
           <tr><th>Use records</th><td>${fmt(r.recordsProtected)} use records protected, ${fmt(r.recordsAffected)} checked. The national structure inventory splits a building with several uses (shops below flats, say) into one record per use at the same point; counts above are buildings, dollars add up every record (D-218).</td></tr>
           <tr><th>Back per $1 at 7%</th><td>${ratio(b7)} (FEMA rate since 2025; ${ratio(b7lo)} to ${ratio(b7hi)} low to high)</td></tr>
+          ${costRange ? `<tr><th>With the cost range</th><td>${ratio(b7cLo)} to ${ratio(b7cHi)} at 7% (cost ${money(costRange.hi)} to ${money(costRange.lo)}, middle damage)</td></tr>` : ''}
           <tr><th>Back per $1 at 3.1%</th><td>${ratio(b3)} (FEMA rate in 2023 and 2024, shown for comparison)</td></tr>
           <tr><th>Project life</th><td>${s.life} years (FEMA)${s.maint ? `; upkeep ${s.maint * 100}% of the cost a year <span class="tag asm">assumed</span>` : '; no upkeep'}</td></tr>
           <tr><th>Cost source</th><td>${unit} <span class="tag asm">assumed</span>${p.costEdited ? ' <button type="button" class="linkbtn" id="cost-reset">Use the typical cost</button>' : ''}</td></tr>
