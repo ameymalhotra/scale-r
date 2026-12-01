@@ -70,6 +70,43 @@ export function mount() {
     doubleClickZoom: true,
   });
   map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
+  // satellite view, same button as the public dashboard (D-226); a raster layer under the tool's layers, so
+  // switching keeps every project and layer (the dashboard swaps the whole style instead)
+  let satellite = false;
+  let satButton = null;
+  const renderSatButton = () => {
+    if (!satButton) return;
+    const label = satellite ? 'Switch map to standard view' : 'Switch map to satellite view';
+    satButton.textContent = satellite ? '🗺️' : '🛰️';
+    satButton.title = label;
+    satButton.setAttribute('aria-label', label);
+    satButton.setAttribute('aria-pressed', String(satellite));
+  };
+  map.addControl({
+    onAdd() {
+      const box = document.createElement('div');
+      box.className = 'mapboxgl-ctrl mapboxgl-ctrl-group wi-sat-ctrl';   // on phones moved to the bottom left (whatIfMap.css)
+      satButton = document.createElement('button');
+      satButton.type = 'button';
+      satButton.className = 'map-style-toggle-ctrl';
+      satButton.addEventListener('click', () => { satellite = !satellite; renderSatButton(); applySatellite(); });
+      renderSatButton();
+      box.appendChild(satButton);
+      this.box = box;
+      return box;
+    },
+    onRemove() { this.box?.remove(); satButton = null; },
+  }, 'top-right');
+  function applySatellite() {
+    if (!mapReady) return;   // applied once the layers exist (end of the load handler)
+    map.setLayoutProperty('wi-satellite', 'visibility', satellite ? 'visible' : 'none');
+    // keep the tool's own marks readable on imagery
+    map.setPaintProperty('wi-buildings', 'circle-stroke-width', satellite ? 0.6 : 0);
+    map.setPaintProperty('wi-buildings', 'circle-stroke-color', '#ffffff');
+    map.setPaintProperty('wi-shore', 'line-color', satellite ? '#5fb4ff' : '#2f6db5');
+    map.setPaintProperty('wi-basins-line', 'line-color', satellite ? '#9cc3ff' : '#3b6fb6');
+    map.setPaintProperty('wi-grid', 'fill-opacity', satellite ? 0.45 : 0.55);
+  }
 
   let man = null; let ctx = null; let store = null; let dryStore = null; let shoreUtm = []; let shoreLL = []; let examples = [];
   let tool = null;
@@ -142,6 +179,9 @@ export function mount() {
     map.addSource('wi-basin-labels', { type: 'geojson', data: { type: 'FeatureCollection', features: [...labelPts].map(([basin, v]) => (
       { type: 'Feature', properties: { basin }, geometry: { type: 'Point', coordinates: v.at } })) } });
     for (const s of ['wi-areas', 'wi-walls', 'wi-hit', 'wi-draft', 'wi-reason', 'wi-links']) map.addSource(s, { type: 'geojson', data: EMPTY });
+    // satellite imagery (hidden until switched on); below every tool layer and above the light basemap and its labels
+    map.addSource('wi-satellite', { type: 'raster', url: 'mapbox://mapbox.satellite', tileSize: 256 });
+    map.addLayer({ id: 'wi-satellite', type: 'raster', source: 'wi-satellite', layout: { visibility: 'none' } });
     const damageColor = (prop) => ['step', ['get', prop], ...DAMAGE_STOPS.flatMap(([v, c], k) => (k === 0 ? [c] : [v, c]))];
     map.addLayer({ id: 'wi-grid', type: 'fill', source: 'wi-grid', maxzoom: BUILDING_ZOOM,
       paint: { 'fill-color': ['step', ['get', 'eyd'], '#f1f1ef', 1e4, '#fdd49e', 1e5, '#fc8d59', 1e6, '#d7301f', 5e6, '#7f0000'], 'fill-opacity': 0.55 } });
@@ -187,6 +227,7 @@ export function mount() {
     map.addLayer({ id: 'wi-draft-pts', type: 'circle', source: 'wi-draft', filter: ['==', ['geometry-type'], 'Point'],
       paint: { 'circle-radius': 4, 'circle-color': '#f47321', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1 } });
     mapReady = true;
+    applySatellite();
     applyLayers();
     refreshBuildings();
     drawProjects();
