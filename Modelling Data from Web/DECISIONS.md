@@ -5953,3 +5953,56 @@ D-113.
   `bay_example_scan.py`, new `seawall_example_checks.py`;
   `whatIfEngine.js`, `whatIfMap.js`, `whatIfMap.html`, `whatIfMap.css`,
   tests; 4 reports.
+
+### D-228. Seawall cost per foot from public Miami-Dade and Broward projects (proposal, tool unchanged)
+
+- Date: 1 Dec 2026. Status: Analysis done; proposal waiting for the user.
+  Decided by: the user (rejected the one-project "+4% per foot" height rule
+  of D-227; asked for a dataset of public projects).
+- What happened: The tool uses $3,500 per foot of seawall at any height,
+  from 2 to 3 SCALE-R projects (Part 1). D-227's height rule rested on one
+  Tampa project and was rejected.
+- What is wrong: The cost base was thin and not documented project by
+  project.
+- How we are fixing it: `data/reference/seawall_cost_projects.csv`: 32
+  rows, each with source URL, cost year, length, cost and what it covers,
+  scope (seawall only, bundled, repair, design only, port, mis-typed) and
+  the reason it is in or out of the estimate. Sources: all 9 Florida Senate
+  Local Funding Initiative Request indexes FY2018-19 to FY2026-27 (51
+  seawall or bulkhead requests statewide, 19 in Miami-Dade or Broward, PDFs
+  read); Florida House Appropriation Project Request indexes 2023 to 2026
+  (all Miami-Dade and Broward ones repeat Senate requests); City of Miami
+  and Miami Beach project pages; news reports of Fort Lauderdale awards;
+  a FIND application; the SCALE-R database after removing the 5 mis-typed
+  and 14 bundled seawall records (of the other 35, 2 state a length).
+  Estimate: rows that are seawall only, replacement or new, with a stated
+  length and cost. Costs to 2025 dollars with annual CPI-U (D-144), price
+  year = year the cost was stated. `seawall_cost_estimate.py`.
+- Decision: None yet. Proposed default and range below; the tool is not
+  changed until the user confirms.
+- Reason: The user's instruction.
+- Evidence (`seawall_cost_summary.json`):
+  - Estimate, n = 5: median $3,489 per foot (2025 dollars), 25th to 75th
+    percentile $2,801 to $5,037 (range $2,747 to $13,758): Miami Beach
+    Collins Ave 424 ft $2,747 (2.1 to 5.7 ft NAVD); Kristi House 550 ft
+    $2,801 (with rock revetment); Bay Harbor Islands 75 ft $3,489; Fort
+    Lauderdale Cordova Road 1,000 ft $5,037; Sunny Isles Bella Vista 192
+    ft $13,758.
+  - Sensitivity: adding the 3 repairs and renovations, n = 8, median
+    $3,145 ($2,258 to $3,922); adding bundled construction projects
+    (docks, baywalks, drainage), n = 10, median $6,327 ($4,222 to
+    $10,131).
+  - Height test: not run. Only 1 estimate project states its new top (and
+    the height raised); the rule needs at least 20.
+  - Proposal: default $3,489 per foot (practically the current $3,500),
+    low $2,801, high $5,037.
+- Found on the way: Resilient Florida award lists and several city pages
+  give costs without lengths (Indian Creek Drive $4.34M, Shorecrest
+  $3.69M, Hendricks Isle $1.5M, Aventura 2), so they cannot give a cost
+  per foot. Fort Lauderdale's Seawall Master Plan 2024 and city pages
+  refuse automated access; it may hold many more projects. Two Fort
+  Lauderdale requests (FY2018-19 and FY2019-20, both 1,000 ft, $4.0M) are
+  probably one project; only the 2019 one is used. Port bulkheads
+  ($7,400 to $12,200 per foot) are a different structure and excluded.
+- Affects: new `data/reference/seawall_cost_projects.csv`,
+  `scripts/benefit/seawall_cost_estimate.py`, `scripts/common/paths.py`.

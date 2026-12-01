@@ -84,6 +84,7 @@ VERTCON_GRID_CSV = REFERENCE_DIR / "ngvd29_to_navd88_grid.csv"
 HURRICANE_RATES_CSV = REFERENCE_DIR / "hurricane_strike_rates.csv"   # Stage 2 (D-136)
 BLS_DIR = RAW / "bls"                                                # CPI-U downloads (D-144)
 CPI_ANNUAL_CSV = REFERENCE_DIR / "cpi_u_annual.csv"                  # Stage 2 (D-144)
+SEAWALL_COST_CSV = REFERENCE_DIR / "seawall_cost_projects.csv"      # public seawall costs, Miami-Dade and Broward (D-228)
 MILLAGE_2026_CSV = REFERENCE_DIR / "millage_2026_by_code.csv"                # prompt 28 (D-164)
 MDC_LAYERS_DIR = RAW / "mdc_layers"                                   # Miami-Dade open data: Metrorail, schools, parks (Stage 3)
 SALES_FEATURES_PARQUET = BENEFIT_DIR / "sales_features.parquet"      # Stage 3 model table
