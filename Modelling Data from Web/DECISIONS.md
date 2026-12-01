@@ -5824,6 +5824,43 @@ D-113.
   storm levels fall between 6 and 7 ft NAVD88 (not checked yet).
 - Affects: new script `scripts/benefit/bay_example_scan.py`; no tool change.
 
+### D-226. Satellite view in Flood What-If
+- Date: 1 Dec 2026. Status: Done (branch `whatif-satellite`, not pushed or
+  deployed; checked signed in, dev build, 1 Dec 2026).
+  Decided by: the user asked for it ("just like we have in the dashboard").
+- What happened: the public dashboard has a satellite button (🛰️ / 🗺️) next
+  to the zoom buttons; the admin Flood What-If map had only the light map.
+- How: the same button, label and tooltip as the dashboard, under the zoom
+  buttons (top right). Unlike the dashboard, which swaps the whole Mapbox
+  style (`satellite-v9`) and re-adds its layers, What-If adds the Mapbox
+  satellite imagery (`mapbox://mapbox.satellite`, the imagery behind
+  `satellite-v9`) as a hidden raster layer under all tool layers and shows
+  or hides it. Drawn projects, Show why layers and the building card stay
+  as they are. Light-map labels sit under the imagery, as in the
+  dashboard's satellite view. On imagery: buildings get a thin white
+  outline, shoreline and basin lines are lighter blue, and the damage grid
+  is slightly more transparent (0.45, was 0.55), chosen for legibility,
+  not tested with users.
+- Decision: Adopted.
+- Reason: same look and control as the dashboard with the least risk to
+  the tool's layers and state.
+- Evidence: full suite 209 passed (private-data parity tests included);
+  build and eslint clean. In the browser (dev build, signed in, Chromium,
+  1400 x 900): button switches both ways; Example 1 wall, results card,
+  Show why colours and lines to nearest water stay in place and read on
+  imagery at street, island and county zooms; Mapbox satellite tiles
+  return 200. Not checked in Safari.
+- Phones (added the same day at the user's request: "It should be visible
+  on the mobiles as well"): at width ≤ 768 px the zoom buttons stay hidden
+  (pinch to zoom) and the satellite button moves to the bottom left, above
+  the Mapbox logo, clear of the top panel and the legend, 40 x 40 px touch
+  target. "Clear all" now has the chips' background, as it was unreadable
+  on imagery. Checked at 375 x 812 and 320 x 568 (Chromium phone
+  emulation): switches both ways, Example 1 and Show why stay, no overlap
+  with the expanded legend. Not checked on a real phone or in Safari.
+- Limits: no change to any number.
+- Affects: `src/admin/viz/whatif/whatIfMap.js`, `whatIfMap.css`.
+
 ### D-227. Seawall input is the top in ft NAVD88; height above ground shown; new Example 1
 
 - Date: 1 Dec 2026. Status: Done on branch `wall-height-above-ground`, not
@@ -6092,6 +6129,21 @@ D-113.
   Before D-229 the cap was 36 tiles, below the 60 a 1920 x 1080 screen
   needs at zoom 13, so large screens showed gaps. M14 now says the CDC rule
   is about persons and is adapted here to buildings.
+- Merge with `main` (1 Dec 2026, the user asked; D-226 satellite view, PR
+  #12, merged into `whatif-grid` without rebasing): git conflicted only in
+  this file (both sides added entries at the end; D-226 now sits between
+  D-225 and D-227). `whatIfMap.js` merged without text conflicts but with
+  two clashes in behaviour, fixed: (1) the satellite switch set the grid's
+  opacity to a fixed 0.45 or 0.55, which would have removed the zoom fade;
+  now one helper keeps the fade with a peak of 0.7 on the map and 0.6 on
+  imagery (lower on imagery as D-226 intended; 0.6 chosen by eye); (2) on
+  imagery buildings get a white outline, which would have shown before the
+  dots fade in; the outline now fades in with them. Checked in the dev build
+  at desktop width and 375 x 812: satellite on and off at county zoom (grid
+  shown), in the fade (zoom 12.75) and at zoom 15.5 with Example 1, the
+  measuring points and Show why off; tap on a square with imagery on;
+  satellite button and legend do not overlap on the phone. 214 tests (both
+  parity suites ran), lint and build pass.
 - Affects: new `scripts/benefit/what_if_grid.py`,
   `src/admin/viz/whatif/whatIfGrid.js`, `whatIfGridParity.test.js`;
   `whatIfMap.js`, `whatIfMap.css`. New private file `grid.json` must be

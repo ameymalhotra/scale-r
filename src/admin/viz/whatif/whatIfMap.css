@@ -91,6 +91,8 @@
     /* project chips (two or more projects) */
     #projects:empty { display: none; }
     .chips-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    /* "Clear all" sits on the map, so it needs the chips' background to read on satellite imagery (D-226) */
+    .chips-row .btn.ghost { background: var(--glass); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); }
     .pchip {
       padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--glass); color: var(--ink);
       font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
@@ -237,7 +239,12 @@
       .legend { right: 8px; bottom: 24px; max-width: 58%; padding: 6px 8px; font-size: 10.5px; }
       .status { top: auto; bottom: 70px; left: 50%; }
       .cardpop .mapboxgl-popup-content { width: 270px; max-height: 40vh; }
-      .mapboxgl-ctrl-top-right { display: none; }
+      /* phones: zoom buttons stay hidden (pinch to zoom); the satellite button (D-226) moves to the bottom left,
+         above the Mapbox logo and clear of the top panel and the legend, with a 40 px touch target */
+      .mapboxgl-ctrl-top-right { top: auto; right: auto; left: 0; bottom: calc(28px + env(safe-area-inset-bottom, 0px)); }
+      .mapboxgl-ctrl-top-right .mapboxgl-ctrl-group:not(.wi-sat-ctrl) { display: none; }
+      .wi-sat-ctrl { margin: 0 0 0 8px !important; border-radius: 10px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
+      .wi-sat-ctrl button { width: 40px; height: 40px; font-size: 20px !important; }
     }
 }
 

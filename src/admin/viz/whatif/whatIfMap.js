@@ -25,6 +25,11 @@ const DAMAGE_STOPS = [[0, '#d9dde1'], [100, '#fdd49e'], [1000, '#fc8d59'], [1000
 const STILL_FLOODS = '#a3acb4';
 const PROTECTED = '#1a7f4b';
 const EMPTY = { type: 'FeatureCollection', features: [] };
+// the 1 km grid fades out from FADE_ZOOM to BUILDING_ZOOM (D-229); peak opacity v (lower on satellite imagery, D-226)
+const gridFade = (v) => ['interpolate', ['linear'], ['zoom'], FADE_ZOOM, v, BUILDING_ZOOM, 0];
+const GRID_OPACITY = { map: 0.7, satellite: 0.6 };
+// buildings fade in over the same zooms (D-229)
+const fadeIn = (v) => ['interpolate', ['linear'], ['zoom'], FADE_ZOOM, 0, BUILDING_ZOOM, v];
 const HINT_KEY = 'whatif-hint-done';
 
 const fmt = (n) => (n == null || Number.isNaN(n) ? 'n/a' : Math.round(n).toLocaleString('en-US'));
@@ -72,6 +77,43 @@ export function mount() {
     doubleClickZoom: true,
   });
   map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
+  // satellite view, same button as the public dashboard (D-226); a raster layer under the tool's layers, so
+  // switching keeps every project and layer (the dashboard swaps the whole style instead)
+  let satellite = false;
+  let satButton = null;
+  const renderSatButton = () => {
+    if (!satButton) return;
+    const label = satellite ? 'Switch map to standard view' : 'Switch map to satellite view';
+    satButton.textContent = satellite ? '🗺️' : '🛰️';
+    satButton.title = label;
+    satButton.setAttribute('aria-label', label);
+    satButton.setAttribute('aria-pressed', String(satellite));
+  };
+  map.addControl({
+    onAdd() {
+      const box = document.createElement('div');
+      box.className = 'mapboxgl-ctrl mapboxgl-ctrl-group wi-sat-ctrl';   // on phones moved to the bottom left (whatIfMap.css)
+      satButton = document.createElement('button');
+      satButton.type = 'button';
+      satButton.className = 'map-style-toggle-ctrl';
+      satButton.addEventListener('click', () => { satellite = !satellite; renderSatButton(); applySatellite(); });
+      renderSatButton();
+      box.appendChild(satButton);
+      this.box = box;
+      return box;
+    },
+    onRemove() { this.box?.remove(); satButton = null; },
+  }, 'top-right');
+  function applySatellite() {
+    if (!mapReady) return;   // applied once the layers exist (end of the load handler)
+    map.setLayoutProperty('wi-satellite', 'visibility', satellite ? 'visible' : 'none');
+    // keep the tool's own marks readable on imagery
+    map.setPaintProperty('wi-buildings', 'circle-stroke-width', satellite ? 0.6 : 0);
+    map.setPaintProperty('wi-buildings', 'circle-stroke-color', '#ffffff');
+    map.setPaintProperty('wi-shore', 'line-color', satellite ? '#5fb4ff' : '#2f6db5');
+    map.setPaintProperty('wi-basins-line', 'line-color', satellite ? '#9cc3ff' : '#3b6fb6');
+    map.setPaintProperty('wi-grid', 'fill-opacity', gridFade(satellite ? GRID_OPACITY.satellite : GRID_OPACITY.map));
+  }
 
   let man = null; let ctx = null; let store = null; let dryStore = null; let shoreUtm = []; let shoreLL = []; let examples = []; let shoreGround = null; let grid = null; let gridPopup = null;
   let tool = null;
@@ -149,11 +191,13 @@ export function mount() {
     map.addSource('wi-basin-labels', { type: 'geojson', data: { type: 'FeatureCollection', features: [...labelPts].map(([basin, v]) => (
       { type: 'Feature', properties: { basin }, geometry: { type: 'Point', coordinates: v.at } })) } });
     for (const s of ['wi-areas', 'wi-walls', 'wi-hit', 'wi-draft', 'wi-reason', 'wi-links']) map.addSource(s, { type: 'geojson', data: EMPTY });
+    // satellite imagery (hidden until switched on); below every tool layer and above the light basemap and its labels
+    map.addSource('wi-satellite', { type: 'raster', url: 'mapbox://mapbox.satellite', tileSize: 256 });
+    map.addLayer({ id: 'wi-satellite', type: 'raster', source: 'wi-satellite', layout: { visibility: 'none' } });
     const damageColor = (prop) => ['step', ['get', prop], ...DAMAGE_STOPS.flatMap(([v, c], k) => (k === 0 ? [c] : [v, c]))];
     // county summary grid (D-229): 1 km squares coloured by yearly damage, fading out as the buildings fade in
-    const gridFade = (v) => ['interpolate', ['linear'], ['zoom'], FADE_ZOOM, v, BUILDING_ZOOM, 0];
     map.addLayer({ id: 'wi-grid', type: 'fill', source: 'wi-grid', maxzoom: BUILDING_ZOOM,
-      paint: { 'fill-color': grid ? gridColor(grid.breaks.rounded) : FEW_COLOR, 'fill-opacity': gridFade(0.7) } });
+      paint: { 'fill-color': grid ? gridColor(grid.breaks.rounded) : FEW_COLOR, 'fill-opacity': gridFade(GRID_OPACITY.map) } });
     map.addLayer({ id: 'wi-grid-line', type: 'line', source: 'wi-grid', maxzoom: BUILDING_ZOOM,
       paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.2, 12, 0.8], 'line-opacity': gridFade(0.8) } });
     map.addLayer({ id: 'wi-basins-fill', type: 'fill', source: 'wi-basins', paint: { 'fill-color': '#3b6fb6', 'fill-opacity': 0.04 } });
@@ -166,13 +210,12 @@ export function mount() {
       paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2, 16, 4.5], 'circle-stroke-color': '#fff', 'circle-stroke-width': 0.8,
         'circle-color': ['interpolate', ['linear'], ['get', 'g'], -2, '#2c7bb6', 0, '#abd9e9', 2, '#ffffbf', 4, '#fdae61', 7, '#d7191c'] } });
     // buildings the model expects water never to reach: faint hollow dots (D-200), under "Show why"
-    const fadeIn = (v) => ['interpolate', ['linear'], ['zoom'], FADE_ZOOM, 0, BUILDING_ZOOM, v];
     map.addLayer({ id: 'wi-dry', type: 'circle', source: 'wi-dry', minzoom: FADE_ZOOM,
       paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 1.4, 16, 3, 18, 5.5], 'circle-color': '#ffffff',
         'circle-stroke-color': '#9aa5ae', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 13, 0.6, 16, 1.2], 'circle-opacity': fadeIn(0.9), 'circle-stroke-opacity': fadeIn(1) } });
     map.addLayer({ id: 'wi-buildings', type: 'circle', source: 'wi-buildings', minzoom: FADE_ZOOM,
       paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 1.8, 16, 4, 18, 7], 'circle-color': STILL_FLOODS,
-        'circle-stroke-width': 0, 'circle-opacity': fadeIn(0.85) } });
+        'circle-stroke-width': 0, 'circle-opacity': fadeIn(0.85), 'circle-stroke-opacity': fadeIn(1) } });
 
     damageExpr = damageColor('eyd');
     // explanation layer (D-204): each flooding building near the selected wall coloured by its reason, and an optional
@@ -202,6 +245,7 @@ export function mount() {
     map.addLayer({ id: 'wi-draft-pts', type: 'circle', source: 'wi-draft', filter: ['==', ['geometry-type'], 'Point'],
       paint: { 'circle-radius': 4, 'circle-color': '#f47321', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1 } });
     mapReady = true;
+    applySatellite();
     applyLayers();
     refreshBuildings();
     drawProjects();
