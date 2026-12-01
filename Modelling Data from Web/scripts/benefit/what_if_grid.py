@@ -16,7 +16,9 @@ Per cell:
   residents        night-time residents in the flooding records (NSI residents_night)
   eyd_low/mid/high expected yearly damage today, sum over records ($, Module B)
   b100             buildings with water above the ground in the 100-year (1%) storm
-  few              1 when flood_b < FEW_MIN: no colour and no numbers in the tool (privacy, see the methodology note)
+  few              1 when flood_b is 1 to FEW_MIN - 1: no colour and no numbers in the tool (privacy, see the methodology note)
+  dry              1 when the square has buildings but none floods in any modelled storm (D-231): drawn in a light
+                   neutral colour, "No flooding in modelled storms", so empty-looking areas do not read as missing data
 
 Output (private admin data, D-095): outputs/admin_data/what_if/grid.json, uploaded to the admin bucket.
 """
@@ -76,8 +78,10 @@ def cells(D, size):
     rc = W.groupby(["cx", "cy"]).agg(flood_r=("wet", "size"), residents=("res", "sum"),
                                      eyd_low=("eyd_low", "sum"), eyd_mid=("eyd_mid", "sum"), eyd_high=("eyd_high", "sum"))
     G = bc.join(rc, how="left").fillna(0).reset_index()
-    G = G[G.flood_b > 0].reset_index(drop=True)      # cells with no flooding building are not drawn
-    G["few"] = (G.flood_b < FEW_MIN).astype(int)
+    # every square with a building is kept; squares where none floods are drawn as "no flooding" (D-231)
+    G = G[G.buildings > 0].reset_index(drop=True)
+    G["few"] = ((G.flood_b > 0) & (G.flood_b < FEW_MIN)).astype(int)
+    G["dry"] = (G.flood_b == 0).astype(int)
     return G
 
 
@@ -87,9 +91,12 @@ def square(cx, cy, size):
 
 
 def summary(G, size):
-    shown = G[G.few == 0]
-    return {"cell_m": size, "cells_with_flooding": int(len(G)), "cells_few": int(G.few.sum()),
-            "share_cells_few": round(float(G.few.mean()), 3),
+    W = G[G.dry == 0]
+    shown = W[W.few == 0]
+    return {"cell_m": size, "cells_with_buildings": int(len(G)), "cells_dry": int(G.dry.sum()),
+            "buildings_in_dry_cells": int(G.buildings[G.dry == 1].sum()),
+            "cells_with_flooding": int(len(W)), "cells_few": int(G.few.sum()),
+            "share_cells_few": round(float(W.few.mean()), 3),
             "flooding_buildings_in_few_cells": int(G.flood_b[G.few == 1].sum()),
             "eyd_mid_in_few_cells": round(float(G.eyd_mid[G.few == 1].sum())),
             "flood_b_per_shown_cell_median": float(shown.flood_b.median()),
@@ -135,7 +142,7 @@ def sig2(v):
 
 
 def breaks(G):
-    shown = G.eyd_mid[G.few == 0]
+    shown = G.eyd_mid[(G.few == 0) & (G.dry == 0)]
     return {"quantiles": list(BREAK_Q), "exact": [round(float(shown.quantile(q))) for q in BREAK_Q],
             "rounded": [sig2(float(shown.quantile(q))) for q in BREAK_Q]}
 
@@ -144,11 +151,11 @@ def write(D, size):
     G = cells(D, size)
     rows = []
     for r in G.itertuples():
-        rows.append({"cx": int(r.cx), "cy": int(r.cy), "sq": square(r.cx, r.cy, size), "few": int(r.few),
+        rows.append({"cx": int(r.cx), "cy": int(r.cy), "sq": square(r.cx, r.cy, size), "few": int(r.few), "dry": int(r.dry),
                      "buildings": int(r.buildings), "flood_b": int(r.flood_b), "flood_r": int(r.flood_r), "b100": int(r.b100),
                      "residents": round(float(r.residents), 1), "eyd_low": round(float(r.eyd_low), 2),
                      "eyd_mid": round(float(r.eyd_mid), 2), "eyd_high": round(float(r.eyd_high), 2)})
-    doc = {"decision": "D-229", "cell_m": size, "crs": "EPSG:26917", "few_min": FEW_MIN, "breaks": breaks(G), "summary": summary(G, size), "cells": rows}
+    doc = {"decision": "D-229, D-231", "cell_m": size, "crs": "EPSG:26917", "few_min": FEW_MIN, "breaks": breaks(G), "summary": summary(G, size), "cells": rows}
     (OUT / "grid.json").write_text(json.dumps(doc, separators=(",", ":")))
     print(json.dumps({"breaks": doc["breaks"], **doc["summary"]}, indent=1)); print(OUT / "grid.json", round((OUT / "grid.json").stat().st_size / 1e6, 2), "MB")
 

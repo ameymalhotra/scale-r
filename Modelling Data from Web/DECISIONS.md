@@ -6187,3 +6187,47 @@ D-113.
   the user has downloaded it.
 - Affects: `src/admin/viz/whatif/whatIfEngine.js` (SETTINGS),
   `whatIfMap.js`, `whatIfEngine.test.js`.
+
+### D-231. Show where nothing floods, so empty areas do not look like missing data
+
+- Date: 1 Dec 2026. Status: Done on branch `whatif-grid` (PR #13), not
+  pushed. Decided by: the user (explain, do not change the model; faint dry
+  dots by default; light neutral squares; a legend line on rain flooding).
+- What happened: areas such as Little Havana looked empty on the What-If
+  map. Little Havana, in an approximate box (lon -80.235 to -80.200, lat
+  25.757 to 25.775; not an official boundary): 7,887 records, 7,184
+  buildings; 1,309 buildings flood in at least one storm, 5,875 (82%) stay
+  dry in every modelled storm. FEMA 2027 zones by record: X 6,804, AE 779,
+  AH 304. Not in the C-8 or C-9 basin, so no rain model levels (0 records);
+  coastal levels for 1,350 records and FEMA map levels for the 304 AH
+  records. Ground median 9.8 ft NAVD88 (10th to 90th: 6.7 to 13.0). Records
+  wet by storm: 100, 129, 668, 953, 1,470 (10 to 500-year). Dry buildings
+  were drawn only under "Show why", and squares with no flooding building
+  were not drawn.
+- What is wrong: no data looked like no buildings.
+- How we are fixing it (display only):
+  1. Dry buildings shown by default from zoom 12.5 as faint outline dots,
+     "Stays dry in every modelled storm". Reuses the dry tiles already in the
+     bucket (no new files): 2.97 MB for 240,323 records countywide; worst
+     screen at zoom 12.5: 1.6 MB (1920 x 1080), 0.7 MB (phone).
+  2. Grid: squares with buildings but no flooding (284 squares, 59,645
+     buildings) are drawn near-white (#f8f7f4) with a beige outline
+     (#c4bcab), "No flooding in modelled storms", distinct from grey "Few
+     buildings" and from the lowest damage class. Hover: "No flooding in
+     modelled storms · 934 buildings" (1 to 9 read "fewer than 10"). Colour
+     breaks and all other squares unchanged. grid.json 0.36 -> 0.44 MB.
+  3. Legend line, always: "Rain flooding is only modelled in the C-8 and C-9
+     basins; elsewhere only coastal storm flooding and FEMA's mapped 100-year
+     flood levels are shown." The user's wording ended at "coastal storm
+     flooding"; FEMA map levels were added because 10,947 flooding records,
+     all outside C-8 and C-9, flood only from them (304 in Little Havana).
+- Decision: Adopted.
+- Reason: The user's decision; the model is unchanged.
+- Evidence: grid parity includes the new squares (all 1,685 squares and
+  the dry flag match Python). 215 tests, lint, build. Before and after
+  screenshots of Little Havana at zoom 11.5 and 14.5 (dev build); desktop
+  1280 x 800 and satellite checked. Not checked in Safari or on a real phone.
+- Affects: `scripts/benefit/what_if_grid.py`, `whatIfGrid.js`,
+  `whatIfGridParity.test.js`, `whatIfMap.js`, `whatIfMap.css`. grid.json
+  must be uploaded again before the PR is merged (the bucket has the D-229
+  version; the code works with it, without the new squares).

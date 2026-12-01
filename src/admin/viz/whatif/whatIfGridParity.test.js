@@ -34,7 +34,7 @@ d('What-If summary grid parity with Python (D-229)', () => {
     for (const p of grid.cells) {
       const b = js.get(`${p.cx}_${p.cy}`);
       if (!b) { bad.push(`${p.cx}_${p.cy} missing`); continue; }
-      for (const k of ['flood_b', 'flood_r', 'b100', 'few']) if (b[k] !== p[k]) bad.push(`${p.cx}_${p.cy} ${k} ${b[k]} vs ${p[k]}`);
+      for (const k of ['flood_b', 'flood_r', 'b100', 'few', 'dry']) if (b[k] !== p[k]) bad.push(`${p.cx}_${p.cy} ${k} ${b[k]} vs ${p[k]}`);
       if (Math.abs(b.buildings - p.buildings) > 2) bad.push(`${p.cx}_${p.cy} buildings ${b.buildings} vs ${p.buildings}`);
       totB[0] += b.buildings; totB[1] += p.buildings;
       for (const k of ['eyd_low', 'eyd_mid', 'eyd_high', 'residents']) {
@@ -57,5 +57,11 @@ describe('What-If summary grid labels (D-229)', () => {
     const c = { few: 0, eyd_mid: 1.2e6, eyd_low: 5e5, eyd_high: 3e6, flood_b: 340, buildings: 500, residents: 4, b100: 6 };
     expect(hoverLine(c, 10)).toBe('$1.2M a year · 340 flooding buildings · fewer than 10 residents');
     expect(cellHtml(c, 10)).toContain('fewer than 10 buildings');
+  });
+
+  it('labels squares with buildings but no flooding (D-231)', () => {
+    expect(hoverLine({ dry: 1, few: 0, buildings: 640 }, 10)).toBe('No flooding in modelled storms · 640 buildings');
+    expect(hoverLine({ dry: 1, few: 0, buildings: 3 }, 10)).toBe('No flooding in modelled storms · fewer than 10 buildings');
+    expect(cellHtml({ dry: 1, few: 0, buildings: 640 }, 10)).toContain('C-8 and C-9');
   });
 });

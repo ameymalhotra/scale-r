@@ -8,7 +8,7 @@ import { REASON_STYLE, buildingType, cardHtml, facts, moneyShort, nearestWater, 
 import { loadJson, tileStore } from './whatIfData.js';
 import { markerList, projectsAfterExamples, setAside, tabChange } from './whatIfTabs.js';
 import { createTour } from './whatIfTour.js';
-import { FEW_COLOR, GRID_LEGEND, cellHtml, gridClasses, gridColor, gridGeo, hoverLine } from './whatIfGrid.js';
+import { DRY_COLOR, DRY_LABEL, DRY_LINE, FEW_COLOR, GRID_LEGEND, RAIN_NOTE, cellHtml, gridClasses, gridColor, gridGeo, hoverLine } from './whatIfGrid.js';
 
 mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN;
 
@@ -200,6 +200,9 @@ export function mount() {
       paint: { 'fill-color': grid ? gridColor(grid.breaks.rounded) : FEW_COLOR, 'fill-opacity': gridFade(GRID_OPACITY.map) } });
     map.addLayer({ id: 'wi-grid-line', type: 'line', source: 'wi-grid', maxzoom: BUILDING_ZOOM,
       paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.2, 12, 0.8], 'line-opacity': gridFade(0.8) } });
+    // squares with buildings but no flooding: outlined so they read as "nothing here", not as a light damage class (D-231)
+    map.addLayer({ id: 'wi-grid-dry', type: 'line', source: 'wi-grid', maxzoom: BUILDING_ZOOM, filter: ['==', ['get', 'dry'], 1],
+      paint: { 'line-color': DRY_LINE, 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.6, 12, 1.2], 'line-opacity': gridFade(1) } });
     map.addLayer({ id: 'wi-basins-fill', type: 'fill', source: 'wi-basins', paint: { 'fill-color': '#3b6fb6', 'fill-opacity': 0.04 } });
     map.addLayer({ id: 'wi-basins-line', type: 'line', source: 'wi-basins', paint: { 'line-color': '#3b6fb6', 'line-width': 1.6, 'line-dasharray': [3, 2] } });
     map.addLayer({ id: 'wi-basins-label', type: 'symbol', source: 'wi-basin-labels',
@@ -209,10 +212,11 @@ export function mount() {
     map.addLayer({ id: 'wi-mpoints', type: 'circle', source: 'wi-mpoints', minzoom: 12, layout: { visibility: 'none' },
       paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2, 16, 4.5], 'circle-stroke-color': '#fff', 'circle-stroke-width': 0.8,
         'circle-color': ['interpolate', ['linear'], ['get', 'g'], -2, '#2c7bb6', 0, '#abd9e9', 2, '#ffffbf', 4, '#fdae61', 7, '#d7191c'] } });
-    // buildings the model expects water never to reach: faint hollow dots (D-200), under "Show why"
+    // buildings the model expects water never to reach: faint hollow dots, shown by default so areas with no flooding
+    // do not look empty (D-231; under "Show why" only before)
     map.addLayer({ id: 'wi-dry', type: 'circle', source: 'wi-dry', minzoom: FADE_ZOOM,
       paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 1.4, 16, 3, 18, 5.5], 'circle-color': '#ffffff',
-        'circle-stroke-color': '#9aa5ae', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 13, 0.6, 16, 1.2], 'circle-opacity': fadeIn(0.9), 'circle-stroke-opacity': fadeIn(1) } });
+        'circle-stroke-color': '#b3bcc4', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 13, 0.6, 16, 1.2], 'circle-opacity': fadeIn(0.9), 'circle-stroke-opacity': fadeIn(1) } });
     map.addLayer({ id: 'wi-buildings', type: 'circle', source: 'wi-buildings', minzoom: FADE_ZOOM,
       paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 1.8, 16, 4, 18, 7], 'circle-color': STILL_FLOODS,
         'circle-stroke-width': 0, 'circle-opacity': fadeIn(0.85), 'circle-stroke-opacity': fadeIn(1) } });
@@ -279,7 +283,7 @@ export function mount() {
   function applyLayers() {
     if (!mapReady) return;
     const vis = (id, on) => map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
-    for (const id of ['wi-dry', 'wi-basins-fill', 'wi-basins-line', 'wi-basins-label', 'wi-reason']) vis(id, why);
+    for (const id of ['wi-basins-fill', 'wi-basins-line', 'wi-basins-label', 'wi-reason']) vis(id, why);
     vis('wi-links', why && showLinks);
     vis('wi-shore', why || tool === 'seawall' || drawing?.kind === 'wall');
     vis('wi-mpoints', showPoints);
@@ -295,10 +299,11 @@ export function mount() {
     if (!why) {
       if (projects.length) items.push(dot(PROTECTED, 'Protected'));
       items.push(dot(STILL_FLOODS, projects.length ? 'Still floods' : 'Floods in a storm today'));
+      items.push(dot('#fff', 'Stays dry in every modelled storm', 'border:1px solid #b3bcc4'));
       if (projects.some((q) => q.kind === 'elevation')) items.push(dot(PROTECTED, 'Raised home', 'box-shadow:0 0 0 3px rgba(26,127,75,0.25)'));
     } else {
       items.push(`<div class="ramp"><span>Yearly damage</span>${DAMAGE_STOPS.slice(1).map(([, c]) => `<i style="background:${c}"></i>`).join('')}<span>$100 to $50k+</span></div>`);
-      items.push(dot('#fff', 'Stays dry in every storm', 'border:1px solid #9aa5ae'));
+      items.push(dot('#fff', 'Stays dry in every modelled storm', 'border:1px solid #b3bcc4'));
       if (p?.kind === 'seawall' && p.reasonCounts) {
         items.push(`<label class="switch sub"><input type="checkbox" id="links" ${showLinks ? 'checked' : ''}><span>Show each building's nearest water</span><button type="button" class="q" data-tip="Straight line to the closest open water (bay, canal or creek). Used to decide whether the wall is between the building and the water. It is not the path water would take.">?</button></label>`);
         items.push(`<div class="lg-h">Within 1 km of ${esc(p.name)}</div>`);
@@ -311,13 +316,14 @@ export function mount() {
     if (hasWall) items.push('<div><span class="ln" style="border-top:3px solid #f47321"></span>Wall</div>');
     if (why || tool === 'seawall' || drawing?.kind === 'wall') items.push('<div><span class="ln" style="border-top:2.5px solid #2f6db5"></span>Coast: walls go here</div>');
     if (map.getZoom() < BUILDING_ZOOM) items.push('<div class="muted">Zoom in to see buildings</div>');
+    items.push(`<div class="rain-note">${RAIN_NOTE}</div>`);   // D-231
     $('legend').innerHTML = `<label class="switch"><input type="checkbox" id="why" ${why ? 'checked' : ''}><span>Show why</span></label>${gridLegend()}<div class="items">${items.join('')}</div>`;
   }
   /** The 1 km squares' key, while they are on screen (D-229). */
   function gridLegend() {
     if (!grid || map.getZoom() >= BUILDING_ZOOM) return '';
     const rows = gridClasses(grid.breaks.rounded).map((c) => `<span><i style="background:${c.color}"></i>${c.label}</span>`).join('');
-    return `<div class="glegend"><p>${GRID_LEGEND}</p><div class="gclasses">${rows}<span><i style="background:${FEW_COLOR}"></i>Few buildings</span></div></div>`;
+    return `<div class="glegend"><p>${GRID_LEGEND}</p><div class="gclasses">${rows}<span><i style="background:${FEW_COLOR}"></i>Few buildings</span><span class="wide"><i style="background:${DRY_COLOR};box-shadow:inset 0 0 0 1px ${DRY_LINE}"></i>${DRY_LABEL}</span></div></div>`;
   }
   function setWhy(on) { why = on; applyLayers(); refreshBuildings(); drawProjects(); }
   $('legend').addEventListener('change', (e) => {
@@ -334,7 +340,7 @@ export function mount() {
     const [x1, y1] = toUtm17(b.getEast(), b.getNorth());
     const box = tilesForBox(x0, y0, x1, y1, man.tile_m);
     const keys = box.filter((k) => store.byKey.has(k)).slice(0, MAX_VIEW_TILES);
-    const dkeys = why ? box.filter((k) => dryStore.byKey.has(k)).slice(0, MAX_VIEW_TILES) : [];
+    const dkeys = box.filter((k) => dryStore.byKey.has(k)).slice(0, MAX_VIEW_TILES);   // always (D-231)
     await Promise.all([store.ensure(keys), dryStore.ensure(dkeys)]);
     if (removed) return;
     const features = [];
