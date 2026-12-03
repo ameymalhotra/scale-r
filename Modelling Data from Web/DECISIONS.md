@@ -6362,8 +6362,9 @@ D-113.
   have a blank ground used (all labelled dry): this one and fd_id
   100202430/100202431 (GOV1 + COM3 at -80.179953, 25.784857, Watson Island
   seaplane/marina area, DOR use 020, NSI ground -1.64 ft, FEMA 2027 VE BFE
-  10 ft, levels 2.4 to 8.4 ft, floor 10.8 ft: wet in 4 storms if they had a
-  ground, still $0 damage because no level reaches the floor). 286 records
+  10 ft, levels 2.4 to 8.4 ft, floor 10.8 ft: with NSI's ground they would
+  be wet in all 5 storms, still $0 damage because no level reaches the
+  floor). 286 records
   have 3DEP ground <= 1 ft but are not in open water; they are on land
   (3DEP stores open water at about 0.2 ft, D-232) and are modelled normally
   (265 of the 289 low-or-blank records flood today).
