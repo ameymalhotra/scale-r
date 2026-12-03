@@ -6323,3 +6323,62 @@ D-113.
 - Affects: `whatIfEngine.js` (wallGround fields, quantile, shoreSubstring,
   groundAboveTop, wallBetween), `whatIfExplain.js` (heightHtml),
   `whatIfMap.{js,html,css}`, tests; new `scripts/benefit/shore_ground_variants.py`.
+
+### D-233. Buildings over water: report on the Stiltsville-area record and a countywide count (no model change)
+
+- Date: 3 Dec 2026. Status: Report only, on branch `over-water-check` (off
+  `whatif-grid` `ec29cf5`), not pushed. Model, exports and tool unchanged.
+  Decided by: the user (report first, do not change the model); the display
+  choice below is waiting for the user.
+- What happened: the user clicked a building in Biscayne Bay (probably
+  Stiltsville, Biscayne National Park) that the What-If map shows as "Stays
+  dry in every modelled storm".
+- The record: NSI fd_id 100198351 (the only NSI record in the Stiltsville
+  area; the click itself was not captured, so this is inferred). GOV1, 1
+  story, slab (found_ht 0.25 ft), 1,282 sq ft (Bing footprint), structure
+  $208,395, contents $145,876, 0 residents, lon -80.174441, lat 25.654564,
+  about 1.97 km from the mapped shoreline. NSI: firmzone OPEN WATER, ground
+  0.0 ft. Parcel 3052070000010 (DOR use 080), tract 12086990000 (water
+  tract, no other records).
+- Ground and floor used: 3DEP 1 m blank and NOAA 3 m blank, so the ground
+  used is empty. `build_ffe.py` fills a ground only to set the floor: tract
+  median (none) then county median 7.554 ft NAVD88; floor 8.354 ft NAVD88
+  (estimated, foundation_only, +0.8 ft NFIP county floor height).
+- FEMA: 2027 zone OPEN WATER, no BFE (2009 NFHL: OPEN WATER).
+- Water levels used per storm (10, 25, 50, 100, 500-year): none. The
+  coastal source has a level (2.5, 2.8, 5.9, 7.2, 8.6 ft NAVD88) but the
+  extent cap (D-170) keeps a level only inside the FEMA 2027 SFHA (and the
+  0.2% zone for the 500-year storm); OPEN WATER is outside it. Rain and map
+  sources: none.
+- Why it says "stays dry": the export calls a building dry when no storm
+  level is above the ground used (`export_what_if.py`). Here there is no
+  level after the cap and no ground, and "level > empty ground" is false,
+  so it is labelled dry. It was not modelled, it is not dry.
+- Countywide count (`scripts/benefit/over_water_check.py`): rule = 3DEP
+  ground blank or <= 1.0 ft NAVD88 AND FEMA open water (2027 or 2009).
+  Result: 1 record (this one), $354,271 structure + contents, 0 flooding
+  today, $0 expected yearly damage. Only 1 of 627,252 records is in OPEN
+  WATER in either FEMA map (and in NSI's own firmzone). Context: 3 records
+  have a blank ground used (all labelled dry): this one and fd_id
+  100202430/100202431 (GOV1 + COM3 at -80.179953, 25.784857, Watson Island
+  seaplane/marina area, DOR use 020, NSI ground -1.64 ft, FEMA 2027 VE BFE
+  10 ft, levels 2.4 to 8.4 ft, floor 10.8 ft: wet in 4 storms if they had a
+  ground, still $0 damage because no level reaches the floor). 286 records
+  have 3DEP ground <= 1 ft but are not in open water; they are on land
+  (3DEP stores open water at about 0.2 ft, D-232) and are modelled normally
+  (265 of the 289 low-or-blank records flood today).
+- Options (for the user): (A) exclude from counts; (B) keep, but show
+  "Building over water, not modelled" instead of "Stays dry". Either way
+  totals do not change ($0 damage today). Recommended: B, applied to every
+  record with no ground used (3 records), with the label "No ground height
+  (over water), not modelled"; the building count (570,111) stays the same
+  and nothing is hidden. Option A would change the building count by 1 to
+  3 and needs D-218's counting rule updated.
+- Decision: Pending (the user).
+- Reason: report requested before any change.
+- Evidence: `over_water_check.py` (JSON printed, or `--out`), run 3 Dec
+  2026 with Python 3.14.7, pandas 3.0.6, numpy 2.5.3 on the processed
+  benefit data in the `admin-what-if` worktree (module_a_depth.parquet 12
+  Nov 2026).
+- Affects: nothing yet. If B: `export_what_if.py` (dry flag), `whatIfMap.js`
+  label, M14/M11 notes.
