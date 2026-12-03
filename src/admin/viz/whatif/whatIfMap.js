@@ -4,7 +4,7 @@ import {
   SETTINGS, benefitPerDollar, buildingId, elevate, explainBuilding, groundAboveTop, makeContext, picksForIds, pointLineDist, seawallReasons,
   seawallTileKeys, snapToShore, tilesForBox, toUtm17, topHomes, wallBetween, wallGround,
 } from './whatIfEngine.js';
-import { REASON_STYLE, buildingType, cardHtml, facts, heightHtml, moneyShort, nearestWater, reasonSentence, shortSentence } from './whatIfExplain.js';
+import { REASON_STYLE, buildingType, cardHtml, dryHtml, facts, heightHtml, moneyShort, nearestWater, noGround, reasonSentence, shortSentence } from './whatIfExplain.js';
 import { loadJson, tileStore } from './whatIfData.js';
 import { markerList, projectsAfterExamples, setAside, tabChange } from './whatIfTabs.js';
 import { createTour } from './whatIfTour.js';
@@ -216,8 +216,9 @@ export function mount() {
     // buildings the model expects water never to reach: faint hollow dots, shown by default so areas with no flooding
     // do not look empty (D-231; under "Show why" only before)
     map.addLayer({ id: 'wi-dry', type: 'circle', source: 'wi-dry', minzoom: FADE_ZOOM,
-      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 1.4, 16, 3, 18, 5.5], 'circle-color': '#ffffff',
-        'circle-stroke-color': '#b3bcc4', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 13, 0.6, 16, 1.2], 'circle-opacity': fadeIn(0.9), 'circle-stroke-opacity': fadeIn(1) } });
+      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 1.4, 16, 3, 18, 5.5], 'circle-color': ['case', ['==', ['get', 'ng'], 1], '#efe7d6', '#ffffff'],
+        'circle-stroke-color': ['case', ['==', ['get', 'ng'], 1], '#8a6d3b', '#b3bcc4'],   // no ground height: not modelled (D-233)
+        'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 13, 0.6, 16, 1.2], 'circle-opacity': fadeIn(0.9), 'circle-stroke-opacity': fadeIn(1) } });
     map.addLayer({ id: 'wi-buildings', type: 'circle', source: 'wi-buildings', minzoom: FADE_ZOOM,
       paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 1.8, 16, 4, 18, 7], 'circle-color': STILL_FLOODS,
         'circle-stroke-width': 0, 'circle-opacity': fadeIn(0.85), 'circle-stroke-opacity': fadeIn(1) } });
@@ -356,7 +357,7 @@ export function mount() {
         const c = t.cols;
         const f = new Array(t.n);
         for (let i = 0; i < t.n; i += 1) {
-          f[i] = { type: 'Feature', properties: { dk: k, i }, geometry: { type: 'Point', coordinates: [c.lon[i], c.lat[i]] } };
+          f[i] = { type: 'Feature', properties: { dk: k, i, ng: noGround(c.ground[i]) ? 1 : 0 }, geometry: { type: 'Point', coordinates: [c.lon[i], c.lat[i]] } };
         }
         dryFeatures.set(k, f);
       }
@@ -959,7 +960,7 @@ export function mount() {
 
   function showDry(f, lngLat) {
     const c = dryStore.tiles.get(f.properties.dk).cols; const i = f.properties.i;
-    const html = `<b>Stays dry in all five storms</b><br>${c.res1[i] ? 'Single-family home' : 'Building'}${c.sqft[i] > 0 ? `, ${fmt(c.sqft[i])} sq ft` : ''}<br>About ${fmt(c.residents[i])} residents`;
+    const html = dryHtml({ res1: c.res1[i], sqft: c.sqft[i], residents: c.residents[i], ground: c.ground[i] }, fmt);   // D-233
     popup.remove();
     infoPopup.setLngLat(lngLat).setHTML(html).addTo(map);
   }

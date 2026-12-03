@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { heightHtml, moneyShort, shortSentence, stormList } from './whatIfExplain.js';
+import { NO_GROUND_TITLE, dryHtml, heightHtml, moneyShort, noGround, shortSentence, stormList } from './whatIfExplain.js';
 
 // Plain wording on the main screen (D-208): rounded dollars and one-line answers.
 describe('what-if wording', () => {
@@ -65,5 +65,25 @@ describe('seawall top preset', () => {
     expect(html).toContain('6.0 ft · Miami-Dade County minimum');
     expect(html).toContain("Miami Beach's own rule is 5.7 ft, so the county's 6 ft governs there.");
     expect(html).not.toContain('5.7 ft · Miami Beach');
+  });
+});
+
+// D-233: a dry-tile building with no ground height is labelled not modelled, with the reason.
+describe('buildings with no ground height', () => {
+  const fmt = (v) => String(Math.round(v));
+  it('flags blank ground only', () => {
+    expect(noGround(NaN)).toBe(true);
+    expect(noGround(undefined)).toBe(true);
+    expect(noGround(0)).toBe(false);
+    expect(noGround(-1.6)).toBe(false);
+  });
+  it('says not modelled and why, never "stays dry"', () => {
+    const h = dryHtml({ res1: 0, sqft: 1282, residents: 0, ground: NaN }, fmt);
+    expect(h).toContain(NO_GROUND_TITLE);
+    expect(h).toContain('no land height');
+    expect(h).not.toContain('Stays dry');
+  });
+  it('keeps the dry wording when there is a ground', () => {
+    expect(dryHtml({ res1: 1, sqft: 0, residents: 3, ground: 7.5 }, fmt)).toBe('<b>Stays dry in all five storms</b><br>Single-family home<br>About 3 residents');
   });
 });

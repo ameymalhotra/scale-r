@@ -6326,10 +6326,10 @@ D-113.
 
 ### D-233. Buildings over water: report on the Stiltsville-area record and a countywide count (no model change)
 
-- Date: 3 Dec 2026. Status: Report only, on branch `over-water-check` (off
-  `whatif-grid` `ec29cf5`), not pushed. Model, exports and tool unchanged.
-  Decided by: the user (report first, do not change the model); the display
-  choice below is waiting for the user.
+- Date: 3 Dec 2026. Status: Done on branch `over-water-check` (off
+  `whatif-grid` `ec29cf5`), not pushed. Model and exports unchanged; map
+  label changed (option B). Decided by: the user (report first; then option
+  B, "label not modelled with the reason why").
 - What happened: the user clicked a building in Biscayne Bay (probably
   Stiltsville, Biscayne National Park) that the What-If map shows as "Stays
   dry in every modelled storm".
@@ -6375,11 +6375,26 @@ D-113.
   (over water), not modelled"; the building count (570,111) stays the same
   and nothing is hidden. Option A would change the building count by 1 to
   3 and needs D-218's counting rule updated.
-- Decision: Pending (the user).
-- Reason: report requested before any change.
+- Decision: Adopted, option B (display only). On the What-If map a dry-tile
+  building whose ground is empty (3 records) is drawn as a light beige dot
+  with a brown outline (#efe7d6 / #8a6d3b) instead of the white "dry" dot,
+  and its popup reads "Not modelled: no ground height here" with the
+  reason: "The elevation data (USGS 3DEP and NOAA) has no land height at
+  this point, usually because the building stands over water. Without a
+  ground height the model cannot tell whether storm water reaches it, so it
+  has no flood or damage estimate. It is not a dry building." No legend
+  line (3 buildings); counts (570,111) and totals unchanged. The dry tiles
+  already store the empty ground (checked: exactly fd_id 100198351,
+  100202430, 100202431), so no new export or upload is needed.
+- Reason: the user's choice; honest label, nothing hidden, no count change.
 - Evidence: `over_water_check.py` (JSON printed, or `--out`), run 3 Dec
   2026 with Python 3.14.7, pandas 3.0.6, numpy 2.5.3 on the processed
   benefit data in the `admin-what-if` worktree (module_a_depth.parquet 12
   Nov 2026).
-- Affects: nothing yet. If B: `export_what_if.py` (dry flag), `whatIfMap.js`
-  label, M14/M11 notes.
+- Evidence (display): `whatIfExplain.test.js` (3 new tests: blank ground
+  only, wording, dry wording unchanged), lint, `vite build`. Not checked in
+  the browser: the admin page needs sign-in and none was saved for the dev
+  port. The scenario test suite fails to load in this worktree (needs a
+  private output file); unrelated.
+- Affects: `whatIfExplain.js` (`noGround`, `dryHtml`), `whatIfMap.js`
+  (dry dot colour, dry popup), `whatIfExplain.test.js`.
