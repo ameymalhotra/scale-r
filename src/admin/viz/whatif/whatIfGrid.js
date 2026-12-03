@@ -8,7 +8,7 @@
  * Squares with buildings but no flooding in any modelled storm are drawn in a light neutral colour (D-231), so areas
  * with no flooding do not look like missing data.
  */
-import { moneyShort } from './whatIfExplain.js';
+import { NO_GROUND_TEXT, moneyShort, noGround } from './whatIfExplain.js';
 import { toUtm17 } from './whatIfEngine.js';
 
 export const GRID_LEGEND = 'Each square summarises the buildings inside it: average yearly flood damage today.';
@@ -51,7 +51,10 @@ export function gridGeo(grid) {
 const countText = (v, min, one, many) => (small(v, min) ? `fewer than 10 ${many}` : `${n0(v)} ${Math.round(v) === 1 ? one : many}`);
 
 /** Hover: "$1.2M a year · 340 flooding buildings · 900 residents". */
+const allNoGround = (c) => c.no_ground > 0 && c.no_ground === c.buildings;   // every building has no ground height (D-233)
+
 export function hoverLine(c, min) {
+  if (c.dry && allNoGround(c)) return NO_GROUND_TEXT;
   if (c.dry) return `${DRY_LABEL} · ${countText(c.buildings, min, 'building', 'buildings')}`;
   if (c.few) return 'Few buildings: not shown, so single buildings cannot be identified';
   return `${moneyShort(c.eyd_mid)} a year · ${countText(c.flood_b, min, 'flooding building', 'flooding buildings')} · ${countText(c.residents, min, 'resident', 'residents')}`;
@@ -59,6 +62,7 @@ export function hoverLine(c, min) {
 
 /** Click: the full numbers for one square. */
 export function cellHtml(c, min) {
+  if (c.dry && allNoGround(c)) return `<div class="gcell"><b>${NO_GROUND_TEXT}</b></div>`;
   if (c.dry) {
     return `<div class="gcell"><b>${DRY_LABEL}</b><p>${countText(c.buildings, min, 'building', 'buildings')} here; none has water above the ground in any of the five storms (10 to 500-year).</p>
       <p class="muted">${RAIN_NOTE}</p></div>`;
@@ -88,7 +92,7 @@ export function cellsFromTiles(tiles, dryTiles, cellM, few) {
   const out = new Map();
   const get = (cx, cy) => {
     const k = cellKey(cx, cy);
-    if (!out.has(k)) out.set(k, { cx, cy, bset: new Set(), fset: new Set(), b100set: new Set(), flood_r: 0, residents: 0, eyd_low: 0, eyd_mid: 0, eyd_high: 0 });
+    if (!out.has(k)) out.set(k, { cx, cy, bset: new Set(), fset: new Set(), b100set: new Set(), ngset: new Set(), flood_r: 0, residents: 0, eyd_low: 0, eyd_mid: 0, eyd_high: 0 });
     return out.get(k);
   };
   for (const t of tiles.values()) {
@@ -107,11 +111,13 @@ export function cellsFromTiles(tiles, dryTiles, cellM, few) {
     const c = t.cols;
     for (let i = 0; i < t.n; i += 1) {
       const [x, y] = toUtm17(c.lon[i], c.lat[i]);
-      get(Math.floor(x / cellM), Math.floor(y / cellM)).bset.add(`d|${c.lon[i]}|${c.lat[i]}`);   // squares with only dry buildings too (D-231)
+      const r = get(Math.floor(x / cellM), Math.floor(y / cellM)); const b = `d|${c.lon[i]}|${c.lat[i]}`;
+      r.bset.add(b);   // squares with only dry buildings too (D-231)
+      if (noGround(c.ground[i])) r.ngset.add(b);   // D-233
     }
   }
   return [...out.values()].map((r) => ({
-    cx: r.cx, cy: r.cy, buildings: r.bset.size, flood_b: r.fset.size, flood_r: r.flood_r, b100: r.b100set.size,
+    cx: r.cx, cy: r.cy, buildings: r.bset.size, no_ground: r.ngset.size, flood_b: r.fset.size, flood_r: r.flood_r, b100: r.b100set.size,
     residents: r.residents, eyd_low: r.eyd_low, eyd_mid: r.eyd_mid, eyd_high: r.eyd_high,
     few: r.fset.size > 0 && r.fset.size < few ? 1 : 0, dry: r.fset.size === 0 ? 1 : 0,
   }));

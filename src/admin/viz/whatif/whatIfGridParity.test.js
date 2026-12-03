@@ -34,7 +34,7 @@ d('What-If summary grid parity with Python (D-229)', () => {
     for (const p of grid.cells) {
       const b = js.get(`${p.cx}_${p.cy}`);
       if (!b) { bad.push(`${p.cx}_${p.cy} missing`); continue; }
-      for (const k of ['flood_b', 'flood_r', 'b100', 'few', 'dry']) if (b[k] !== p[k]) bad.push(`${p.cx}_${p.cy} ${k} ${b[k]} vs ${p[k]}`);
+      for (const k of ['flood_b', 'flood_r', 'b100', 'few', 'dry', 'no_ground']) if (b[k] !== p[k]) bad.push(`${p.cx}_${p.cy} ${k} ${b[k]} vs ${p[k]}`);
       if (Math.abs(b.buildings - p.buildings) > 2) bad.push(`${p.cx}_${p.cy} buildings ${b.buildings} vs ${p.buildings}`);
       totB[0] += b.buildings; totB[1] += p.buildings;
       for (const k of ['eyd_low', 'eyd_mid', 'eyd_high', 'residents']) {
@@ -63,5 +63,12 @@ describe('What-If summary grid labels (D-229)', () => {
     expect(hoverLine({ dry: 1, few: 0, buildings: 640 }, 10)).toBe('No flooding in modelled storms · 640 buildings');
     expect(hoverLine({ dry: 1, few: 0, buildings: 3 }, 10)).toBe('No flooding in modelled storms · fewer than 10 buildings');
     expect(cellHtml({ dry: 1, few: 0, buildings: 640 }, 10)).toContain('C-8 and C-9');
+  });
+
+  it('labels a square whose buildings all have no ground height as not modelled (D-233)', () => {
+    const t = "Not modelled: no ground height here (over water or no elevation data), so we can't tell if it floods.";
+    expect(hoverLine({ dry: 1, few: 0, buildings: 1, no_ground: 1 }, 10)).toBe(t);
+    expect(cellHtml({ dry: 1, few: 0, buildings: 1, no_ground: 1 }, 10)).toContain(t);
+    expect(hoverLine({ dry: 1, few: 0, buildings: 5, no_ground: 1 }, 10)).toBe('No flooding in modelled storms · fewer than 10 buildings');
   });
 });

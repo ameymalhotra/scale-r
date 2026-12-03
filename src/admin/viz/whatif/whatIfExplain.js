@@ -192,15 +192,12 @@ export function heightHtml(g) {
 // Buildings with no ground height (D-233): the elevation data is blank there, usually because the building stands
 // over water (Stiltsville, Watson Island). Storm levels cannot be compared with the ground, so they are not modelled;
 // they must not read as "stays dry".
-export const NO_GROUND_TITLE = 'Not modelled: no ground height here';
-export const NO_GROUND_REASON = 'The elevation data (USGS 3DEP and NOAA) has no land height at this point, '
-  + 'usually because the building stands over water. Without a ground height the model cannot tell whether storm '
-  + 'water reaches it, so it has no flood or damage estimate. It is not a dry building.';
+export const NO_GROUND_TEXT = "Not modelled: no ground height here (over water or no elevation data), so we can't tell if it floods.";
 export function noGround(ground) {
   return ground == null || !Number.isFinite(ground);
 }
 export function dryHtml({ res1, sqft, residents, ground }, fmt) {
   const what = `${res1 ? 'Single-family home' : 'Building'}${sqft > 0 ? `, ${fmt(sqft)} sq ft` : ''}<br>About ${fmt(residents)} residents`;
-  if (noGround(ground)) return `<b>${NO_GROUND_TITLE}</b><br>${what}<br><span class="muted">${NO_GROUND_REASON}</span>`;
+  if (noGround(ground)) return `<b>${NO_GROUND_TEXT}</b><br>${what}`;
   return `<b>Stays dry in all five storms</b><br>${what}`;
 }

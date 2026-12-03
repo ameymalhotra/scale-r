@@ -268,17 +268,19 @@ def check(A, B):
 
 
 def write_shore_ground():
-    """Measuring points along the coastal shoreline (D-222, D-227) for the height above ground shown with a wall: points
-    with a value, in the same order and rounding as module_c_projects.Model.shore, so the browser picks the same."""
+    """Measuring points along the coastal shoreline (D-222, D-227) for the height above ground shown with a wall, in the
+    same order and rounding as module_c_projects.Model.shore, so the browser picks the same. Since D-234 every station
+    is written; a skipped station (no land within 100 m) has ground null, and walls count it as skipped."""
     d = pd.read_parquet(paths.SHORE_GROUND_PARQUET)
-    d = d[d.ground_ft_navd88.notna()]
     from pyproj import Transformer as _T
     lon, lat = _T.from_crs("EPSG:26917", "EPSG:4326", always_xy=True).transform(d.x_utm.to_numpy(), d.y_utm.to_numpy())
     out = {"about": "Measuring points along the coastal shoreline: ground ft NAVD88, USGS 3DEP 1 m (NOAA 3 m outside the 3DEP "
-                    "tiles). line = shoreline part in shoreline.geojson order, s = metres along it. D-222, D-227.",
+                    "tiles). line = shoreline part in shoreline.geojson order, s = metres along it. ground null = skipped, no land "
+                    "within 100 m (D-234). D-222, D-227, D-234.",
+           "decision": "D-234",
            "crs": "EPSG:26917", "line": d.line.astype(int).tolist(), "s": d.s_m.round(2).tolist(),
            "x": d.x_utm.round(2).tolist(), "y": d.y_utm.round(2).tolist(),
-           "lon": np.round(lon, 6).tolist(), "lat": np.round(lat, 6).tolist(), "ground": d.ground_ft_navd88.round(2).tolist()}
+           "lon": np.round(lon, 6).tolist(), "lat": np.round(lat, 6).tolist(), "ground": [None if not np.isfinite(v) else round(float(v), 2) for v in d.ground_ft_navd88]}
     (OUT / "shore_ground.json").write_text(json.dumps(out, separators=(",", ":")))
     return len(d)
 
@@ -287,6 +289,7 @@ def patch_manifest():
     """Add the shoreline ground file and the current seawall settings to an existing manifest (no full re-export)."""
     man = json.loads((OUT / "manifest.json").read_text())
     man["seawall"] = mb.CONFIG["projects"]["seawall"]
+    man.pop("over_water", None)   # a list tried on 2026-12-03 and dropped: the dry tiles' blank ground marks them (D-233)
     man["files"]["shore_ground"] = "shore_ground.json"
     (OUT / "manifest.json").write_text(json.dumps(man, separators=(",", ":")))
 

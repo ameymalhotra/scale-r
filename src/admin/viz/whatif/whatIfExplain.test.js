@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { NO_GROUND_TITLE, dryHtml, heightHtml, moneyShort, noGround, shortSentence, stormList } from './whatIfExplain.js';
+import { NO_GROUND_TEXT, dryHtml, heightHtml, moneyShort, noGround, shortSentence, stormList } from './whatIfExplain.js';
 
 // Plain wording on the main screen (D-208): rounded dollars and one-line answers.
 describe('what-if wording', () => {
@@ -79,8 +79,8 @@ describe('buildings with no ground height', () => {
   });
   it('says not modelled and why, never "stays dry"', () => {
     const h = dryHtml({ res1: 0, sqft: 1282, residents: 0, ground: NaN }, fmt);
-    expect(h).toContain(NO_GROUND_TITLE);
-    expect(h).toContain('no land height');
+    expect(h).toContain("Not modelled: no ground height here (over water or no elevation data), so we can't tell if it floods.");
+    expect(h).toContain(NO_GROUND_TEXT);
     expect(h).not.toContain('Stays dry');
   });
   it('keeps the dry wording when there is a ground', () => {

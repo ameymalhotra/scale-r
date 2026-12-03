@@ -60,6 +60,7 @@ def load():
     return pd.DataFrame({
         "x": A.x_utm.to_numpy(float), "y": A.y_utm.to_numpy(float), "wet": wet, "wet100": wet100,
         "res": A.residents_night.to_numpy(float),
+        "ng": A.ground_elev_ft_navd88.isna().to_numpy(),   # no ground height: not modelled (D-233)
         "eyd_low": B.eyd_low.to_numpy(float), "eyd_mid": B.eyd_mid.to_numpy(float), "eyd_high": B.eyd_high.to_numpy(float)})
 
 
@@ -72,8 +73,9 @@ def cells(D, size):
         return np.floor((o + (v - o).astype(np.float32).astype(float)) / size).astype(int)
     D = D.assign(cx=at(D.x.to_numpy()), cy=at(D.y.to_numpy()))
     # one row per physical building (D-218): wet / wet100 if any record is
-    Bd = D.groupby(["x", "y"], sort=False).agg(cx=("cx", "first"), cy=("cy", "first"), wet=("wet", "max"), wet100=("wet100", "max"))
-    bc = Bd.groupby(["cx", "cy"]).agg(buildings=("wet", "size"), flood_b=("wet", "sum"), b100=("wet100", "sum"))
+    Bd = D.groupby(["x", "y"], sort=False).agg(cx=("cx", "first"), cy=("cy", "first"), wet=("wet", "max"), wet100=("wet100", "max"),
+                                                 ng=("ng", "max"))
+    bc = Bd.groupby(["cx", "cy"]).agg(buildings=("wet", "size"), flood_b=("wet", "sum"), b100=("wet100", "sum"), no_ground=("ng", "sum"))
     W = D[D.wet]
     rc = W.groupby(["cx", "cy"]).agg(flood_r=("wet", "size"), residents=("res", "sum"),
                                      eyd_low=("eyd_low", "sum"), eyd_mid=("eyd_mid", "sum"), eyd_high=("eyd_high", "sum"))
@@ -152,10 +154,10 @@ def write(D, size):
     rows = []
     for r in G.itertuples():
         rows.append({"cx": int(r.cx), "cy": int(r.cy), "sq": square(r.cx, r.cy, size), "few": int(r.few), "dry": int(r.dry),
-                     "buildings": int(r.buildings), "flood_b": int(r.flood_b), "flood_r": int(r.flood_r), "b100": int(r.b100),
+                     "buildings": int(r.buildings), "no_ground": int(r.no_ground), "flood_b": int(r.flood_b), "flood_r": int(r.flood_r), "b100": int(r.b100),
                      "residents": round(float(r.residents), 1), "eyd_low": round(float(r.eyd_low), 2),
                      "eyd_mid": round(float(r.eyd_mid), 2), "eyd_high": round(float(r.eyd_high), 2)})
-    doc = {"decision": "D-229, D-231", "cell_m": size, "crs": "EPSG:26917", "few_min": FEW_MIN, "breaks": breaks(G), "summary": summary(G, size), "cells": rows}
+    doc = {"decision": "D-229, D-231, D-233", "cell_m": size, "crs": "EPSG:26917", "few_min": FEW_MIN, "breaks": breaks(G), "summary": summary(G, size), "cells": rows}
     (OUT / "grid.json").write_text(json.dumps(doc, separators=(",", ":")))
     print(json.dumps({"breaks": doc["breaks"], **doc["summary"]}, indent=1)); print(OUT / "grid.json", round((OUT / "grid.json").stat().st_size / 1e6, 2), "MB")
 

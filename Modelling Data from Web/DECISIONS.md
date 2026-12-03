@@ -6326,10 +6326,12 @@ D-113.
 
 ### D-233. Buildings over water: report on the Stiltsville-area record and a countywide count (no model change)
 
-- Date: 3 Dec 2026. Status: Done on branch `over-water-check` (off
-  `whatif-grid` `ec29cf5`), not pushed. Model and exports unchanged; map
-  label changed (option B). Decided by: the user (report first; then option
-  B, "label not modelled with the reason why").
+- Date: 3 Dec 2026. Status: Done on branch `whatif-grid` (PR #13; the
+  label commit was made on `over-water-check` and brought over as
+  `0bb0c09`; `over-water-check` is dropped), not pushed. Model and exports
+  unchanged; map label changed (option B). Decided by: the user (report
+  first; then "label, not exclude", option B, for every record with no
+  ground value; final popup wording by the user).
 - What happened: the user clicked a building in Biscayne Bay (probably
   Stiltsville, Biscayne National Park) that the What-If map shows as "Stays
   dry in every modelled storm".
@@ -6378,12 +6380,18 @@ D-113.
 - Decision: Adopted, option B (display only). On the What-If map a dry-tile
   building whose ground is empty (3 records) is drawn as a light beige dot
   with a brown outline (#efe7d6 / #8a6d3b) instead of the white "dry" dot,
-  and its popup reads "Not modelled: no ground height here" with the
-  reason: "The elevation data (USGS 3DEP and NOAA) has no land height at
-  this point, usually because the building stands over water. Without a
-  ground height the model cannot tell whether storm water reaches it, so it
-  has no flood or damage estimate. It is not a dry building." No legend
-  line (3 buildings); counts (570,111) and totals unchanged. The dry tiles
+  and its popup reads (the user's wording, 3 Dec 2026): "Not modelled: no
+  ground height here (over water or no elevation data), so we can't tell if
+  it floods." followed by the building's type, size and residents. A legend
+  line "Not modelled: no ground height" appears only while such a building
+  is on screen. On the 1 km grid (D-229), `grid.json` counts these
+  buildings per square (`no_ground`); a "no flooding" square whose
+  buildings all have no ground (the Stiltsville square, 1 building) shows
+  the same sentence; the Watson Island square (66 buildings, 1 without
+  ground) keeps its normal label. Rule: ground value empty (the export's
+  "ground used"); not limited to FEMA open water (a narrower rule, open
+  water only, 1 record, was tried and dropped on the user's instruction).
+  Counts (570,111 buildings) and all totals unchanged; nothing excluded. The dry tiles
   already store the empty ground (checked: exactly fd_id 100198351,
   100202430, 100202431), so no new export or upload is needed.
 - Reason: the user's choice; honest label, nothing hidden, no count change.
@@ -6397,4 +6405,80 @@ D-113.
   port. The scenario test suite fails to load in this worktree (needs a
   private output file); unrelated.
 - Affects: `whatIfExplain.js` (`noGround`, `dryHtml`), `whatIfMap.js`
-  (dry dot colour, dry popup), `whatIfExplain.test.js`.
+  (dry dot colour, dry popup, legend line), `whatIfExplain.test.js`;
+  `what_if_grid.py` and `whatIfGrid.js` (`no_ground` per square, grid
+  label), `whatIfGridParity.test.js` (the count matches Python in every
+  square). Private file to upload: `grid.json` (with D-234's files).
+
+### D-234. Shoreline ground rebuilt: water cutoff 1 ft NAVD88, 3 x 3 median, points without land skipped
+
+- Date: 3 Dec 2026. Status: Done on branch `whatif-grid` (PR #13), not
+  pushed; `shore_ground.json` NOT uploaded (waiting for the user, after the
+  blind audit). Decided by: the user (D-232 follow-up: variants a + b + c,
+  no bridge spike rule); method details by Claude Code.
+- What happened: the D-232 study showed that 3DEP stores open water as a
+  flat surface at about 0.2 ft NAVD88 (hydro-flattening), so the measuring
+  points counted water as land, and points with no land were filled from a
+  neighbour up to 200 m away.
+- How we are fixing it (`build_shore_ground.py`, display only):
+  (a) a 1 m cell at or below 1.0 ft NAVD88 is water (also for the NOAA 3 m
+  cells used outside the 3DEP tiles); (b) a sample is the median of the
+  land cells in its 3 x 3 block (at least 3 of 9), was the mean of all
+  non-empty cells; (c) a station with no land within 100 m on either side
+  is skipped (ground empty), no longer filled from the nearest station.
+  Skipped stations are exported as null in `shore_ground.json` (all 19,723
+  stations, was 18,142 with values); Module C and the browser count them as
+  skipped and leave them out; the card says "N points skipped". Python's
+  `top_below_ground_somewhere` now uses ground >= top, as the browser
+  (D-232); Python also reports skipped, share below and the 10th and 90th
+  percentiles, and the parity test compares them.
+- The 1 ft cutoff (vault M12 §7d): NOAA Virginia Key 8723214, epoch
+  1983-2001: MHHW 2.25 ft and NAVD88 2.02 ft above MLLW, so MHHW = 0.23 ft
+  NAVD88 (datum page, read 3 Dec 2026). Sea level rise to the lidar (project
+  metadata: collected 21 Jan to 22 Feb 2024; tile metadata 27 Dec 2023 to
+  29 May 2024; taken as 2024.2): NOAA's station trend 1.26 +/- 0.04 in per
+  decade (1931 to 2025) x 31.7 years from the epoch middle (1992.5) = 0.33
+  ft; NOAA's page also shows +0.54 ft observed from 1992.5 to 2023.5. MHHW
+  at the lidar = 0.56 ft (trend) to 0.78 ft (observed) NAVD88. 3DEP project
+  FL_MiamiDade_D23 (QL1): 10-cm RMSEz accuracy class (0.33 ft); required
+  NVA 19.6 cm at 95%. MHHW + 1 RMSEz = 0.89 to 1.11 ft: 1.0 ft is in that
+  range.
+- Results: 19,723 stations; 11,696 3DEP, 1,760 NOAA, 6,267 skipped (31.8%;
+  was 1,581 with no value). Skipped by area: north of 25.70 deg (urban
+  coast) 346 of 7,263 (5%); 25.55 to 25.70 deg 675 of 1,632 (41%); south of
+  25.55 deg 5,246 of 10,828 (48%). The 4,686 points newly skipped had old
+  values of -0.63 to 0.27 ft (10th to 90th; median -0.50 ft): ground below
+  MHHW at the lidar dates (mangrove and marsh edges), not only 0.2 ft
+  flattened water. Of the 13,456 points with a value before and after,
+  12,264 (91%) changed, median 0.59 ft (90th percentile 2.71 ft); before,
+  408 points read exactly 0.2 ft. Ground 5th / median / 95th: 1.07 / 2.12 /
+  6.77 ft (was -0.93 / 0.42 / 6.10).
+- Walls (height of the top above the ground, typical; 10th to 90th):
+  Example 1 (top 7 ft) 1.95 -> 1.92 ft; 0.70 to 3.25 -> 0.70 to 3.26 ft; 0
+  skipped. Museum Park A (top 12 ft) 8.04 -> 7.96 ft; 6.67 to 9.86 -> 6.61
+  to 9.53 ft; 0 skipped. Museum Park B (top 12 ft) 7.53 -> 7.27 ft; 6.51 to
+  11.80 -> 6.39 to 8.02 ft; 10 points skipped (61 -> 51 used); share below
+  the ground 1.6% -> 2.0% (the Port Blvd bridge deck point remains).
+- Sensitivity (`shore_ground_sensitivity.py`, one setting at a time; the
+  1.0 ft / 100 m run reproduces the build exactly): cutoff 0.5 ft: 4,923
+  skipped, 4,836 values change (36%, median 0.42 ft, 90th 0.90 ft); cutoff
+  1.5 ft: 8,016 skipped, 4,701 change (40%, 0.50 ft, 1.10 ft); search 50 m:
+  7,524 skipped, 279 change (2%, 0.04 ft, 0.35 ft); search 200 m: 5,163
+  skipped, 214 change (2%, 0.04 ft, 0.26 ft). The cutoff moves values; the
+  distance mostly moves how many points are skipped.
+- Audit: 50 stations drawn with seed 234 from all 19,723; screenshots of the
+  tool's satellite basemap with the point marked and no values shown, and a
+  blank CSV, given to the user to label blind (land / water / bridge /
+  building). Scoring before vs after only after the CSV comes back.
+- Display only: across all 89 Part 2 parity runs damage, buildings, cost
+  and benefit per dollar are identical before and after; only the ground
+  fields of the 48 seawall runs changed. `examples.json` unchanged.
+- Limitation (no rule, the user's decision): 3DEP keeps some bridge decks
+  (e.g. Port Blvd, 15.6 ft); shown honestly as ground above the top.
+- Evidence: 228 tests (both parity suites, now including skipped, share
+  below and percentiles), lint, build. Python 3.13.11, numpy 2.4.2, pandas
+  3.0.1. Run time: rebuild 118 s.
+- Affects: `build_shore_ground.py`, `export_what_if.py` (write all stations,
+  null = skipped), `module_c_projects.py` (wall_ground), parity fixture,
+  `whatIfParity.test.js`; new `shore_ground_sensitivity.py`. Private files
+  to upload (after the user's OK): `shore_ground.json`, `grid.json`.

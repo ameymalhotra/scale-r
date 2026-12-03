@@ -116,7 +116,7 @@ export function mount() {
     map.setPaintProperty('wi-grid', 'fill-opacity', gridFade(satellite ? GRID_OPACITY.satellite : GRID_OPACITY.map));
   }
 
-  let man = null; let ctx = null; let store = null; let dryStore = null; let shoreUtm = []; let shoreLL = []; let examples = []; let shoreGround = null; let grid = null; let gridPopup = null;
+  let man = null; let ctx = null; let store = null; let dryStore = null; let shoreUtm = []; let shoreLL = []; let examples = []; let shoreGround = null; let grid = null; let ngInView = false; let gridPopup = null;
   let tool = null;
   let ownProjects = null; // the user's own projects, set aside while the Examples tab is open (D-213)
   let damageExpr = STILL_FLOODS;
@@ -293,10 +293,12 @@ export function mount() {
       if (projects.length) items.push(dot(PROTECTED, 'Protected'));
       items.push(dot(STILL_FLOODS, projects.length ? 'Still floods' : 'Floods in a storm today'));
       items.push(dot('#fff', 'Stays dry in every modelled storm', 'border:1px solid #b3bcc4'));
+      if (ngInView && map.getZoom() >= FADE_ZOOM) items.push(dot('#efe7d6', 'Not modelled: no ground height', 'border:1px solid #8a6d3b'));   // D-233
       if (projects.some((q) => q.kind === 'elevation')) items.push(dot(PROTECTED, 'Raised home', 'box-shadow:0 0 0 3px rgba(26,127,75,0.25)'));
     } else {
       items.push(`<div class="ramp"><span>Yearly damage</span>${DAMAGE_STOPS.slice(1).map(([, c]) => `<i style="background:${c}"></i>`).join('')}<span>$100 to $50k+</span></div>`);
       items.push(dot('#fff', 'Stays dry in every modelled storm', 'border:1px solid #b3bcc4'));
+      if (ngInView && map.getZoom() >= FADE_ZOOM) items.push(dot('#efe7d6', 'Not modelled: no ground height', 'border:1px solid #8a6d3b'));   // D-233
       if (p?.kind === 'seawall' && p.reasonCounts) {
         items.push(`<label class="switch sub"><input type="checkbox" id="links" ${showLinks ? 'checked' : ''}><span>Show each building's nearest water</span><button type="button" class="q" data-tip="Straight line to the closest open water (bay, canal or creek). Used to decide whether the wall is between the building and the water. It is not the path water would take.">?</button></label>`);
         items.push(`<div class="lg-h">Within 1 km of ${esc(p.name)}</div>`);
@@ -363,7 +365,9 @@ export function mount() {
       }
       dry.push(...dryFeatures.get(k));
     }
+    ngInView = dry.some((f) => f.properties.ng === 1);   // legend line only when one is loaded (D-233)
     map.getSource('wi-dry').setData({ type: 'FeatureCollection', features: dry });
+    renderLegend();
   }
   map.on('moveend', () => { refreshBuildings(); });
   map.on('zoomend', renderLegend);

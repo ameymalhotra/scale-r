@@ -23,6 +23,7 @@ dollar cannot change.
 Writes outputs/benefit/typical_projects/shore_ground_variants.json and .csv.
 """
 import json
+import warnings
 import sys
 from pathlib import Path
 
@@ -74,8 +75,8 @@ def sample_value(cells_ft, land_above, use_median):
     ok = np.isfinite(cells_ft) & (cells_ft > WATER_FT if land_above else True)
     v = np.where(ok, cells_ft, np.nan)
     cnt = ok.sum(-1)
-    with np.errstate(invalid="ignore"), np.testing.suppress_warnings() as sup:
-        sup.filter(RuntimeWarning)
+    with np.errstate(invalid="ignore"), warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
         val = np.nanmedian(v, -1) if use_median else np.nansum(v, -1) / np.maximum(cnt, 1)
     return np.where(cnt >= MIN_CELLS, val, np.nan)
 
@@ -87,8 +88,8 @@ def land_side(v):
     off = np.asarray(OFFSETS_M)
     for s in (0, 1):
         ok = np.isfinite(v[s]); rank = np.cumsum(ok, 0); keep = ok & (rank <= FIRST_N)
-        with np.errstate(invalid="ignore"), np.testing.suppress_warnings() as sup:
-            sup.filter(RuntimeWarning)
+        with np.errstate(invalid="ignore"), warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
             med[s] = np.nanmedian(np.where(keep, v[s], np.nan), 0)
         has = ok.any(0)
         first[s, has] = off[ok.argmax(0)[has]]; firstk[s, has] = ok.argmax(0)[has]
