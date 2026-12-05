@@ -6468,8 +6468,30 @@ D-113.
   distance mostly moves how many points are skipped.
 - Audit: 50 stations drawn with seed 234 from all 19,723; screenshots of the
   tool's satellite basemap with the point marked and no values shown, and a
-  blank CSV, given to the user to label blind (land / water / bridge /
-  building). Scoring before vs after only after the CSV comes back.
+  blank CSV, given to the user to label blind. Update 5 Dec 2026 (the user,
+  before labelling): five labels, land / water / wetland (mangrove or marsh
+  edge) / bridge / building. Scoring rule fixed in the audit README and in
+  `score_shore_audit.py` before any label: land is correct if the method
+  gives a value; water, wetland, bridge and building are correct if it gives
+  none (skipped); wetland is scored and reported separately; results
+  overall and north / south of 25.70 deg N, before vs after. Not scored yet.
+- Wall-level sensitivity (5 Dec 2026; per-station values saved by
+  `shore_ground_sensitivity.py`; height of the top above the ground,
+  typical; 10th to 90th, at cutoff 0.5 / 1.0 / 1.5 ft, search 100 m):
+  Example 1 1.92; 0.70 to 3.26 at all three. Museum Park A 7.96 at all
+  three; 90th 9.59 / 9.53 / 9.22. Museum Park B 7.29 / 7.27 / 7.27; 6.39 to
+  8.03 / 8.02 / 8.02; 10 skipped at all three. These urban walls stand on
+  ground well above any cutoff; the countywide sensitivity comes from the
+  low southern coast.
+- Card when a wall's own points are all skipped (5 Dec 2026): the note no
+  longer says "no measuring point"; it says "All N measuring points along
+  this wall were skipped: no clear land within 100 m of the shoreline (open
+  water, or mangrove or marsh below high tide), and no point within 500 m
+  has a ground height. Its height above the ground is not shown. The flood
+  test uses the top only." With a point within 500 m it names the skipped
+  points and gives the nearest value, and the card adds "N points skipped".
+  Checked on the south coast: 25.557, -80.308 (453 ft wall, 7 skipped, none
+  within 500 m) and 25.668, -80.263 (8 skipped, nearest point 1.2 ft).
 - Display only: across all 89 Part 2 parity runs damage, buildings, cost
   and benefit per dollar are identical before and after; only the ground
   fields of the 48 seawall runs changed. `examples.json` unchanged.
@@ -6480,5 +6502,7 @@ D-113.
   3.0.1. Run time: rebuild 118 s.
 - Affects: `build_shore_ground.py`, `export_what_if.py` (write all stations,
   null = skipped), `module_c_projects.py` (wall_ground), parity fixture,
-  `whatIfParity.test.js`; new `shore_ground_sensitivity.py`. Private files
-  to upload (after the user's OK): `shore_ground.json`, `grid.json`.
+  `whatIfParity.test.js`; new `shore_ground_sensitivity.py`,
+  `score_shore_audit.py`; `whatIfExplain.js` (`groundChip`), `whatIfMap.js`.
+  Private files to upload (after the user's OK): `shore_ground.json`,
+  `grid.json`.

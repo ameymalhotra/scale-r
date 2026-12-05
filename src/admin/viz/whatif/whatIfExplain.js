@@ -175,8 +175,9 @@ export function heightHtml(g) {
   if (!g || g.how === 'none') return '';
   const f = (v) => (Math.abs(v) < 0.05 ? '0' : Math.abs(v).toFixed(1));
   const side = (v) => (Math.abs(v) < 0.05 ? 'at the ground' : v > 0 ? 'above the ground' : 'below the ground');
+  const skip = g.skipped ? `<p class="hgt muted">${g.skipped} ${g.skipped === 1 ? 'point' : 'points'} skipped: no clear land within 100 m of the shoreline there.</p>` : '';
   if (g.how === 'nearest_point') {
-    return `<p class="hgt">Top is ${f(g.heightMedian)} ft ${side(g.heightMedian)} at the nearest measuring point.</p>`;
+    return `<p class="hgt">Top is ${f(g.heightMedian)} ft ${side(g.heightMedian)} at the nearest measuring point.</p>${skip}`;
   }
   const range = (lo, hi) => (lo >= 0 ? `${f(lo)} to ${f(hi)} ft above` : hi < 0 ? `${f(hi)} to ${f(lo)} ft below` : `${f(lo)} ft below to ${f(hi)} ft above`);
   const tip = `Lowest to highest along the wall: ${range(g.heightMin, g.heightMax)}. From ${g.points} measuring points, every 20 m along the shoreline between the wall's ends (USGS lidar).`;
@@ -185,7 +186,6 @@ export function heightHtml(g) {
   const line2 = belowPct === 0 ? 'Above the ground along the whole wall.'
     : belowPct >= 100 ? 'Below the ground along the whole wall (the ground is already higher than the top, so the wall adds nothing).'
       : `Above the ground along ${100 - belowPct}% of the wall; below the ground along ${belowPct}% (ground there is already higher than the top, so the wall adds nothing there).`;
-  const skip = g.skipped ? `<p class="hgt muted">${g.skipped} ${g.skipped === 1 ? 'point' : 'points'} skipped: no clear land within 100 m of the shoreline there.</p>` : '';
   return `<p class="hgt">${line1}</p><p class="hgt${belowPct ? ' warnline' : ''}">${line2}</p>${skip}`;
 }
 
@@ -200,4 +200,23 @@ export function dryHtml({ res1, sqft, residents, ground }, fmt) {
   const what = `${res1 ? 'Single-family home' : 'Building'}${sqft > 0 ? `, ${fmt(sqft)} sq ft` : ''}<br>About ${fmt(residents)} residents`;
   if (noGround(ground)) return `<b>${NO_GROUND_TEXT}</b><br>${what}`;
   return `<b>Stays dry in all five storms</b><br>${what}`;
+}
+
+/**
+ * The note on a seawall card when its height above the ground cannot come from points between its ends (D-227,
+ * D-234): either none was found within 500 m, or the nearest point is used. Says when the wall's own points were
+ * skipped (no clear land within 100 m) rather than missing. Returns { short, full } or null.
+ */
+export function groundChip(g) {
+  if (!g || (g.how !== 'none' && g.how !== 'nearest_point')) return null;
+  const n = g.skipped || 0;
+  const pts = `${n} measuring ${n === 1 ? 'point' : 'points'}`;
+  const why = 'no clear land within 100 m of the shoreline (open water, or mangrove or marsh below high tide)';
+  if (g.how === 'none') {
+    return { short: 'Ground height not known here',
+      full: (n ? `All ${pts} along this wall were skipped: ${why}, and no point within 500 m has a ground height.`
+        : 'No measuring point within 500 m of this wall.') + ' Its height above the ground is not shown. The flood test uses the top only.' };
+  }
+  return { short: 'Ground height from nearby coast',
+    full: `${n ? `All ${pts} between the wall's ends were skipped: ${why}. The nearest point with a ground height` : "No measuring point between the wall's ends; the nearest one"} (within 500 m) is used: ${g.groundMedian.toFixed(1)} ft NAVD88.` };
 }

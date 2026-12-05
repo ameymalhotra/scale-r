@@ -4,7 +4,7 @@ import {
   SETTINGS, benefitPerDollar, buildingId, elevate, explainBuilding, groundAboveTop, makeContext, picksForIds, pointLineDist, seawallReasons,
   seawallTileKeys, snapToShore, tilesForBox, toUtm17, topHomes, wallBetween, wallGround,
 } from './whatIfEngine.js';
-import { REASON_STYLE, buildingType, cardHtml, dryHtml, facts, heightHtml, moneyShort, nearestWater, noGround, reasonSentence, shortSentence } from './whatIfExplain.js';
+import { REASON_STYLE, buildingType, cardHtml, dryHtml, facts, groundChip, heightHtml, moneyShort, nearestWater, noGround, reasonSentence, shortSentence } from './whatIfExplain.js';
 import { loadJson, tileStore } from './whatIfData.js';
 import { markerList, projectsAfterExamples, setAside, tabChange } from './whatIfTabs.js';
 import { createTour } from './whatIfTour.js';
@@ -599,8 +599,8 @@ export function mount() {
     if (p.kind === 'seawall') {
       what = `${fmt(p.lengthFt)} ft long · top ${p.crest} ft NAVD88`;
       const g = p.ground;
-      if (g.how === 'none') chips.push(chip('info', 'Ground height not known here', 'No measuring point within 500 m of this wall, so its height above the ground is not shown. The flood test uses the top only.'));
-      else if (g.how === 'nearest_point') chips.push(chip('info', 'Ground height from nearby coast', `No measuring point between the wall's ends; the nearest one (within 500 m) is used: ${g.groundMedian.toFixed(1)} ft NAVD88.`));
+      const gc = groundChip(g);   // D-234: says when the points were skipped, not missing
+      if (gc) chips.push(chip('info', gc.short, gc.full));
 
       if (p.lengthFt < SHORT_WALL_FT) chips.push(chip('warn', 'Short wall: result may be too high', 'Under 200 ft. Water going around the ends of the wall is not modelled, so the result is likely too high.'));
       if (p.snapM == null && p.shoreM > MAX_SHORE_M) {

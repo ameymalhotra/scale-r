@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { NO_GROUND_TEXT, dryHtml, heightHtml, moneyShort, noGround, shortSentence, stormList } from './whatIfExplain.js';
+import { NO_GROUND_TEXT, dryHtml, groundChip, heightHtml, moneyShort, noGround, shortSentence, stormList } from './whatIfExplain.js';
 
 // Plain wording on the main screen (D-208): rounded dollars and one-line answers.
 describe('what-if wording', () => {
@@ -85,5 +85,25 @@ describe('buildings with no ground height', () => {
   });
   it('keeps the dry wording when there is a ground', () => {
     expect(dryHtml({ res1: 1, sqft: 0, residents: 3, ground: 7.5 }, fmt)).toBe('<b>Stays dry in all five storms</b><br>Single-family home<br>About 3 residents');
+  });
+});
+
+// D-234: a wall whose own measuring points were all skipped says so
+describe('wall with no usable measuring points', () => {
+  it('says the points were skipped when none within 500 m has a value', () => {
+    const c = groundChip({ how: 'none', points: 0, skipped: 7 });
+    expect(c.short).toBe('Ground height not known here');
+    expect(c.full).toContain('All 7 measuring points along this wall were skipped');
+    expect(c.full).toContain('no point within 500 m has a ground height');
+  });
+  it('keeps the old wording when the wall has no points at all', () => {
+    expect(groundChip({ how: 'none', points: 0, skipped: 0 }).full).toContain('No measuring point within 500 m of this wall.');
+  });
+  it('names the skipped points when the nearest point is used, and the card counts them', () => {
+    const g = { how: 'nearest_point', points: 1, skipped: 8, groundMedian: 1.17, heightMedian: 4.83 };
+    expect(groundChip(g).full).toContain("All 8 measuring points between the wall's ends were skipped");
+    expect(groundChip(g).full).toContain('1.2 ft NAVD88');
+    expect(heightHtml(g)).toContain('8 points skipped');
+    expect(groundChip({ how: 'between_wall_ends' })).toBeNull();
   });
 });

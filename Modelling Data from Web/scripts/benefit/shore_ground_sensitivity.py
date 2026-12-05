@@ -10,7 +10,8 @@ search distance 50 and 200 m at 1.0 ft.
 The 1.0 ft / 100 m case is the method adopted in D-234 and must equal shore_ground_3dep.parquet (checked).
 Also compares the adopted case with the method before D-234 (shore_ground_3dep_before_d234.parquet).
 
-Writes outputs/benefit/spec_alignment/shore_ground_sensitivity.json.
+Writes outputs/benefit/spec_alignment/shore_ground_sensitivity.json and .parquet (ground per station and run, in
+build order).
 """
 import json
 import sys
@@ -136,6 +137,8 @@ def main():
             use = ~np.isfinite(g) & outside & np.isfinite(gn)     # NOAA only where 3DEP does not cover the points
             g[use] = gn[use]
             res[(c, d)] = g
+    # per-station ground of every run (private output, for the wall-level sensitivity)
+    pd.DataFrame({f"g_{c}ft_{d}m": res[(c, d)] for (c, d) in RUNS}).to_parquet(OUT.with_suffix(".parquet"), index=False)
     base = res[BASE]
     built = pd.read_parquet(paths.SHORE_GROUND_PARQUET).ground_ft_navd88.to_numpy(float)
     check = {"stations": n, "base_equals_build": bool(np.allclose(np.round(base, 2), built, equal_nan=True, atol=0.011)),
