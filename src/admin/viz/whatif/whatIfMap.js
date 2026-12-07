@@ -15,6 +15,8 @@ mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN;
 // Admin only (D-095, D-200). Engine: whatIfEngine.js, a copy of Modules B and C checked against Python
 // (whatIfParity.test.js). Data: "Modelling Data from Web/scripts/benefit/export_what_if.py" (D-199).
 // Layout (D-208): map first, a small toolbar, one result card; reasons and other layers behind "Show why".
+import { LAYER_3D, beforeLayer, button3d, dotStroke, layer3d, paint3d, streetsSourceId, view3d } from './whatIf3d.js';
+
 const FT = 0.3048;
 const SHORT_WALL_FT = 200;
 const MAX_SHORE_M = 500;
@@ -52,6 +54,7 @@ function aboutHtml() {
     </ul>
     <details class="more"><summary>More detail</summary>
       <p>Damage curves from the US Army Corps of Engineers turn water depth above the first floor into dollars. The five storms (10, 25, 50, 100 and 500-year) are combined into a yearly average. A seawall counts only for buildings whose straight line to the shore crosses the wall, whose ground is below the wall top, whose nearest open water is that shore rather than a canal, creek or inner waterway (FEMA 2027 water lines), and that are within 1 km of the wall. Water flowing around the ends over open ground is not modelled, so short walls can look better than they are. Seawall upkeep: 1% of the cost a year (assumed). FEMA has used 7% since 2025; the 3.1% rate FEMA used in 2023 and 2024 is shown as a sensitivity (FEMA BCA Toolkit help content, 28 August 2025, page 59). No sea level rise. Damage counts buildings only, not roads or utilities. Property value changes are shown separately and kept out of benefit per dollar. The browser engine matches the Python model to within 0.001% on every Part 2 test project. Heights are in feet above NAVD88, the standard US land datum.</p>
+      <p>3D buildings (the 3D button, from zoom 14): building shapes and heights from the Mapbox basemap (Mapbox Streets, mostly OpenStreetMap), in metres; a building with no height is drawn one storey (3 m) tall. They are for orientation only: they are not the model's buildings, are not coloured by damage, and change no number. The model's buildings stay the dots on top.</p>
       <p>Reports: "Modelling Data from Web/reports/benefit/typical_projects_part2.md" and "admin_what_if_part2.md".</p>
     </details>
     <p class="about-foot">Estimates for discussion, not for decisions. Other views: <a href="/admin/viz">Resilience gap map</a> · <a href="/admin/viz/scenario">Scenarios</a></p>`;
@@ -76,11 +79,16 @@ export function mount() {
     padding: mobile() ? { top: 110 } : { left: 380 },
     doubleClickZoom: true,
   });
-  map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
+  // the compass shows only while 3D buildings are on (CSS, .wi-3d-on), so users can turn the map back to north (D-235)
+  map.addControl(new mapboxgl.NavigationControl({ showCompass: true, visualizePitch: true }), 'top-right');
   // satellite view, same button as the public dashboard (D-226); a raster layer under the tool's layers, so
   // switching keeps every project and layer (the dashboard swaps the whole style instead)
   let satellite = false;
   let satButton = null;
+  // 3D buildings (D-235): off by default; with it off nothing is added to the map
+  let buildings3d = false;
+  let button3dEl = null;
+  let hint3dEl = null;
   const renderSatButton = () => {
     if (!satButton) return;
     const label = satellite ? 'Switch map to standard view' : 'Switch map to satellite view';
@@ -96,14 +104,54 @@ export function mount() {
       satButton = document.createElement('button');
       satButton.type = 'button';
       satButton.className = 'map-style-toggle-ctrl';
-      satButton.addEventListener('click', () => { satellite = !satellite; renderSatButton(); applySatellite(); });
+      satButton.addEventListener('click', () => { satellite = !satellite; renderSatButton(); applySatellite(); apply3d(); });
       renderSatButton();
       box.appendChild(satButton);
+      // 3D buildings (D-235), same group so it follows the satellite button on phones
+      const wrap = document.createElement('div');
+      wrap.className = 'wi-3d-wrap';
+      button3dEl = document.createElement('button');
+      button3dEl.type = 'button';
+      button3dEl.className = 'map-style-toggle-ctrl wi-3d-btn';
+      button3dEl.textContent = '3D';
+      button3dEl.addEventListener('click', () => { buildings3d = !buildings3d; render3dButton(); apply3d(); map.easeTo({ ...view3d(buildings3d), duration: 700 }); });
+      hint3dEl = document.createElement('span');
+      hint3dEl.className = 'wi-3d-hint';
+      hint3dEl.textContent = button3d(true, 0).title;
+      hint3dEl.hidden = true;
+      wrap.append(button3dEl, hint3dEl);
+      render3dButton();
+      box.appendChild(wrap);
       this.box = box;
       return box;
     },
-    onRemove() { this.box?.remove(); satButton = null; },
+    onRemove() { this.box?.remove(); satButton = null; button3dEl = null; hint3dEl = null; },
   }, 'top-right');
+  function render3dButton() {
+    if (!button3dEl) return;
+    const b = button3d(buildings3d, map.getZoom());
+    button3dEl.title = b.title;
+    button3dEl.setAttribute('aria-label', b.label);
+    button3dEl.setAttribute('aria-pressed', b.pressed);
+    button3dEl.classList.toggle('is-active', buildings3d);
+    hint3dEl.hidden = !b.hint;
+    root?.classList.toggle('wi-3d-on', buildings3d);
+  }
+  map.on('zoomend', render3dButton);
+  function apply3d() {
+    if (!mapReady) return;   // applied once the layers exist (end of the load handler)
+    if (!map.getLayer(LAYER_3D)) {
+      if (!buildings3d) return;
+      const src = streetsSourceId(map.getStyle());
+      if (!src) return;
+      map.addLayer(layer3d(src, satellite), beforeLayer((id) => Boolean(map.getLayer(id))));
+    }
+    for (const [k, v] of Object.entries(paint3d(satellite))) map.setPaintProperty(LAYER_3D, k, v);
+    map.setLayoutProperty(LAYER_3D, 'visibility', buildings3d ? 'visible' : 'none');
+    const st = dotStroke(buildings3d, satellite);   // only once 3D has been used; off it restores the satellite values
+    map.setPaintProperty('wi-buildings', 'circle-stroke-width', st.width);
+    map.setPaintProperty('wi-buildings', 'circle-stroke-color', st.color);
+  }
   function applySatellite() {
     if (!mapReady) return;   // applied once the layers exist (end of the load handler)
     map.setLayoutProperty('wi-satellite', 'visibility', satellite ? 'visible' : 'none');
@@ -246,6 +294,7 @@ export function mount() {
       paint: { 'circle-radius': 4, 'circle-color': '#f47321', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1 } });
     mapReady = true;
     applySatellite();
+    apply3d();
     applyLayers();
     refreshBuildings();
     drawProjects();

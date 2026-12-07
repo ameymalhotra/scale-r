@@ -282,3 +282,27 @@
     .tour-btns { display: flex; align-items: center; gap: 6px; }
     .tour-gap { flex: 1; }
 }
+
+/* 3D buildings switch (D-235): under the satellite button, same group; the compass shows only while 3D is on */
+.viz-whatif {
+    .mapboxgl-ctrl-compass { display: none; }
+    .wi-3d-wrap { position: relative; }
+    .wi-sat-ctrl .wi-3d-btn { font: 700 13px/1 system-ui, sans-serif !important; color: #374151; }
+    .wi-sat-ctrl .wi-3d-btn.is-active, .wi-sat-ctrl .wi-3d-btn.is-active:hover { background: #1f2937; color: #fff; }
+    .wi-3d-hint {
+      position: absolute; right: calc(100% + 8px); top: 50%; transform: translateY(-50%); white-space: nowrap;
+      padding: 4px 8px; border-radius: 4px; background: rgba(17, 24, 39, 0.85); color: #fff; font-size: 12px; pointer-events: none;
+    }
+    .wi-3d-hint[hidden] { display: none; }
+    @media (max-width: 768px) {
+      .wi-sat-ctrl .wi-3d-btn { font-size: 15px !important; }
+      .wi-3d-hint { right: auto; left: calc(100% + 8px); white-space: normal; width: 84px; font-size: 11px; line-height: 1.25; }   /* bottom left on phones, clear of the legend */
+    }
+}
+.viz-whatif.wi-3d-on .mapboxgl-ctrl-compass { display: block; }
+/* phones hide the zoom group (pinch to zoom); while 3D is on show it with only the compass, to turn back to north */
+@media (max-width: 768px) {
+    .viz-whatif.wi-3d-on .mapboxgl-ctrl-top-right .mapboxgl-ctrl-group:not(.wi-sat-ctrl) { display: block; margin: 0 0 8px 8px; border-radius: 10px; }
+    .viz-whatif.wi-3d-on .mapboxgl-ctrl-zoom-in, .viz-whatif.wi-3d-on .mapboxgl-ctrl-zoom-out { display: none; }
+    .viz-whatif.wi-3d-on .mapboxgl-ctrl-compass { width: 40px; height: 40px; }
+}
