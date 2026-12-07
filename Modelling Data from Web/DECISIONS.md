@@ -6187,3 +6187,74 @@ D-113.
   the user has downloaded it.
 - Affects: `src/admin/viz/whatif/whatIfEngine.js` (SETTINGS),
   `whatIfMap.js`, `whatIfEngine.test.js`.
+
+### D-235. 3D buildings view in Flood What-If, with Mapbox building heights
+
+- Date: 6 Dec 2026. Status: Done on branch `whatif-3d-buildings` (from
+  `origin/main` `b7cfbea`), committed, not pushed or deployed. Decided by:
+  the professor (asked for the Mapbox 3D option rather than the Google
+  Photorealistic 3D basemap); the user chose the height source.
+- What happened: the What-If map is flat; the professor wanted to see
+  buildings in 3D. The plan was to extrude the county footprint tiles
+  (`public/layers/buildings`, BuildingFootprint2D, `height_ft`).
+- What is wrong: the county tiles carry almost no heights: 41,727 of
+  902,498 tile features (4.6%) have `height_ft` (count includes footprints
+  repeated across tile edges); Brickell tile 14/4542/6977 has 5 of 1,164,
+  the Miami Beach tile 14/4545/6976 has 0 of 590; the heights present stop
+  near 40 ft (99th percentile 39.5 ft) and 5 values are corrupt (for
+  example 7.6e227). Extruded, nearly every building would be the same
+  one-storey box. (Script: Node, all 441 tiles, run 6 Dec 2026, not kept.)
+- How we are fixing it:
+  1. A "3D" button under the satellite button (same control group, so on
+     phones it moves to the bottom left with it): native button,
+     `aria-label` "Show/Hide 3D buildings", `aria-pressed`. Off by default.
+  2. On: a `fill-extrusion` layer `wi-buildings-3d` from the Mapbox
+     basemap's own building layer (Mapbox Streets v8, source-layer
+     `building`, only `extrude = true`, not underground), minzoom 14,
+     height = `height` (metres), base = `min_height` (metres, 0 when
+     missing); a building with no height or height 0 is drawn 3 m (one
+     storey, a choice). Colour light grey #e6e9ed at 0.55 opacity on the
+     light map, #e4e7eb at 0.7 on satellite.
+  3. The layer is inserted below `wi-dry` (the first model layer), so the
+     damage dots, protected and raised markers, reasons, lines, areas,
+     walls and drafts stay above it and clickable.
+  4. The default grey "floods today" dots (#a3acb4) blended into grey
+     buildings when tilted (seen in the browser at Brickell); while 3D is
+     on they get a 1 px outline (#4b5563 on the light map, white on
+     satellite). Dots were not hidden by the extrusions (Mapbox draws the
+     later circle layers over them); this was checked by recolouring them.
+  5. Camera: pitch 55 when on; pitch 0 and north up when off. The
+     compass (with pitch) shows only while 3D is on. Rotation (right-drag,
+     ctrl-drag, two-finger) was already enabled and is unchanged.
+  6. Below zoom 14 with 3D on: a "Zoom in to see 3D buildings" tag next
+     to the button (and as its tooltip), like the dashboard's footprint
+     toggles.
+  7. About, "More detail": one paragraph on the source, the 3 m default,
+     and that the shapes are not the model's buildings.
+- Decision: Adopted (display only).
+- Reason: Mapbox heights make towers look tall (Brickell, Miami Beach);
+  the county tiles cannot. With 3D off nothing is added to the map and
+  every paint value equals the previous one.
+- Evidence: browser check 6 Dec 2026 (dev, signed in, Chromium, 1440 x
+  900 and 375 x 812): Brickell and Miami Beach at zoom 15.3 to 15.6, 3D on
+  and off on light and satellite; seawall drawn (Miami Beach ocean front,
+  74 protected), home raised by click and by area, Show why and a building
+  card, grid fade at zoom 12.8, keyboard Enter on the button. 2,109 loaded
+  buildings project on screen at pitch 55, matching the 2,133 drawn, so no
+  tiles were dropped by the 120-tile cap. Screenshots in the vault
+  (Attachments/whatif-3d). Tests: `whatIf3d.test.js` (8 tests); all other
+  What-If tests pass except 2 parity tests that fail the same way on clean
+  `origin/main` with the current local data files (grid.json and
+  shore_ground.json are newer, rebuilt for D-233/D-234 on `whatif-grid`).
+- Not changed: `whatIfEngine.js`, any model number, the county footprint
+  tiles.
+- Follow-ups: (a) colour the 3D buildings by damage or protected status
+  needs a link between shapes and model buildings (offline
+  point-in-polygon join putting `fd_id` or the tile key into footprint
+  tiles, then feature-state colouring); with Mapbox shapes this needs our
+  own tiles, so it depends on (b); (b) county footprints are 2021 with 2018
+  LiDAR heights, newer buildings are missing, and 95% have no height:
+  rebuild heights from 3DEP or county LiDAR if county shapes are wanted;
+  (c) Google Photorealistic 3D stays parked unless the professor wants it.
+- Affects: `src/admin/viz/whatif/whatIf3d.js` (new), `whatIf3d.test.js`
+  (new), `whatIfMap.js`, `whatIfMap.css`.
