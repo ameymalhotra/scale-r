@@ -296,7 +296,13 @@
     .wi-3d-hint[hidden] { display: none; }
     @media (max-width: 768px) {
       .wi-sat-ctrl .wi-3d-btn { font-size: 15px !important; }
-      .wi-3d-hint { right: auto; left: calc(100% + 8px); }   /* the group sits at the bottom left on phones */
+      .wi-3d-hint { right: auto; left: calc(100% + 8px); white-space: normal; width: 84px; font-size: 11px; line-height: 1.25; }   /* bottom left on phones, clear of the legend */
     }
 }
 .viz-whatif.wi-3d-on .mapboxgl-ctrl-compass { display: block; }
+/* phones hide the zoom group (pinch to zoom); while 3D is on show it with only the compass, to turn back to north */
+@media (max-width: 768px) {
+    .viz-whatif.wi-3d-on .mapboxgl-ctrl-top-right .mapboxgl-ctrl-group:not(.wi-sat-ctrl) { display: block; margin: 0 0 8px 8px; border-radius: 10px; }
+    .viz-whatif.wi-3d-on .mapboxgl-ctrl-zoom-in, .viz-whatif.wi-3d-on .mapboxgl-ctrl-zoom-out { display: none; }
+    .viz-whatif.wi-3d-on .mapboxgl-ctrl-compass { width: 40px; height: 40px; }
+}

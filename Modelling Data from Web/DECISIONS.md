@@ -6224,7 +6224,9 @@ D-113.
      satellite). Dots were not hidden by the extrusions (Mapbox draws the
      later circle layers over them); this was checked by recolouring them.
   5. Camera: pitch 55 when on; pitch 0 and north up when off. The
-     compass (with pitch) shows only while 3D is on. Rotation (right-drag,
+     compass (with pitch) shows only while 3D is on, on phones too (there
+     the zoom group is otherwise hidden; while 3D is on it shows with only
+     the compass; fix after the PR #14 review). Rotation (right-drag,
      ctrl-drag, two-finger) was already enabled and is unchanged.
   6. Below zoom 14 with 3D on: a "Zoom in to see 3D buildings" tag next
      to the button (and as its tooltip), like the dashboard's footprint
