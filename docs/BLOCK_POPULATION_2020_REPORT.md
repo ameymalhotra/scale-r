@@ -182,7 +182,7 @@ Checked by listing every record in the 720 blocks with group quarters. RES5 and 
 | Why it differs | 63 people / 23 units, block level instead of the NSI tract rate rounded up | the block averages 3.0 people per unit vs the NSI tract rate 1.17 | NSI puts 240 units in the block vs 64 in H1 (a 175-unit 1989 RES3F and 63 RES3E units; a second 175-unit RES3F built 2021 is excluded). 112 people over 240 units = 0.47 per unit; a large-discrepancy block (flagged) | not residential | the only residential building on FIU's campus block: all 2,656 group-quarters residents land on it. The method works as specified, but the placement is coarse; FIU has several halls that NSI codes EDU2 |
 
 ### What-If scenario comparison (same walls, homes, heights, floods and thresholds; only population changes)
-"NSI tool" is what the tool showed (NSI summed over protected records). "NSI per building" uses the new counting rule with old numbers, so it shows how much of the change comes from counting each mixed-use building once.
+"NSI tool" is what the tool showed (NSI summed over protected records). "NSI per building" uses the new counting rule with old numbers, so it shows how much of the change comes from the counting rule: all residents of every protected building, instead of only the residents on records whose own damage fell (corrected 2026-12-13; the earlier wording "counting each mixed-use building once" suggested removing double counting, which is not what happens).
 
 | Scenario | Buildings protected | NSI tool | NSI per building | **New 2020** | Diff vs tool | % | Alt: tax roll units | Alt: floor area | GQ in new |
 |---|---|---|---|---|---|---|---|---|---|
@@ -197,7 +197,21 @@ Checked by listing every record in the 720 blocks with group quarters. RES5 and 
 | Group quarters 572_2844 (251 records) | 97 | 4,757 | 5,057 | **3,856** | −901 | −18.9% | 3,857 | 3,847 | 3,476 |
 
 How to read the table:
-- **Counting:** the old tool missed a building's residents when only its commercial record was protected. That accounts for most of B1 and the dense multifamily square (NSI 2,426 → 4,509 with the new counting).
+- **Counting:** the old tool missed a building's residents when only another record of the building (commercial, or a ground-floor record NSI codes AGR1) was protected. That accounts for most of B1 and the dense multifamily square (NSI 2,426 → 4,509 with the new counting). Nothing was counted twice before: NSI splits a building's people across its records, it does not repeat them.
+
+#### B1, E4, E8: population vs counting (added 2026-12-13, read-only rerun of the same projects)
+
+| Example | (a) NSI, per record (old tool) | (b) NSI, per building | (c) 2020, per record | (d) 2020, per building (new tool) |
+|---|---|---|---|---|
+| B1 seawall, 7 ft | 790 | 1,006 | 813.7 | **1,063.1** |
+| E4 raise 1 home | 2 | 2 | 2.29 | **2.29** |
+| E8 raise 1 home | 4 | 4 | 1.86 | **1.86** |
+
+(c) gives each record its own 2020 share (household residents by the record's housing-unit-equivalent weight), not the building total stored on one carrier record. The order matters, so both splits are given. B1 +273: counting +216 (a→b) or +249 (c→d), population +57 (b→d) or +24 (a→c); counting is 79% to 91% of the change. E4 and E8 are single-record homes: counting changes nothing, population changes everything (2 → 2.29; 4 → 1.86).
+
+Why counting goes up in B1: 134 records belong to the 67 protected buildings, but only 119 have their own damage reduced. The other 15 are all apartment records (RES3B to RES3E) in 15 buildings whose other record (14 coded AGR1, 1 COM1, 1 COM3, 1 COM8) sits at a lower estimated floor. In 11 of them the flats flood only in storms the wall does not stop; in 4 they never flood in the model. Example: building 100207293, a 4-storey RES3E record (floor 9.57 ft NAVD88; 40 NSI residents, 47.8 in 2020) with an AGR1 record at 6.45 ft that floods in the 100- and 500-year storms; the wall cuts that record's damage from $65 to $55 a year. Old rule: 0 residents; new rule: 47.8. Whether residents whose own flats are not protected should count as "protected" is a definition choice left to the user.
+
+Why population goes up in B1: on the same buildings the 2020 block counts give more people than NSI (+57 at building level), mostly in the apartment buildings.
 - **Method:** the 2020 block method lowers dense multifamily (4,509 → 3,101: NSI units exceed H1 there) and the group-quarters square (NSI put large institutional pools on some records).
 - **Sensitivity:** tax-roll weights change totals by under 4% except in the commercial square (+18%). Floor-area weights move dense multifamily up by 42%, because big units are counted as more units.
 - **Limitations in the touched blocks:** none of these scenarios touches a block with unallocated population. Large-discrepancy blocks touched: B1 3, dense multifamily 1, mixed-use 5, GQ 2. Unavailable buildings: 0 everywhere; post-2020 buildings: 1 (mixed-use).
