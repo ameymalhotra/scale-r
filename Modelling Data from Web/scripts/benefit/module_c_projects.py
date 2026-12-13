@@ -101,11 +101,10 @@ class Model:
 
     @property
     def shore(self):
-        """Measuring points with a ground value, as exported (D-222, D-227): line (shoreline part, file order),
+        """Measuring points as exported (D-222, D-227, D-234; ground NaN = skipped): line (shoreline part, file order),
         s (m along it), x, y (UTM 17N m), ground (ft NAVD88); and the shoreline parts as UTM LineStrings."""
         if self._shore is None:
             d = pd.read_parquet(paths.SHORE_GROUND_PARQUET)
-            d = d[d.ground_ft_navd88.notna()]
             gj = json.loads((paths.ADMIN_WHAT_IF_DIR / "shoreline.geojson").read_text())
             parts = []
             for f in gj["features"]:
@@ -130,22 +129,28 @@ class Model:
         part = S["parts"][j]
         a, b = sorted((part.project(Point(wall.coords[0])), part.project(Point(wall.coords[-1]))))
         sel = (S["line"] == j) & (S["s"] >= a) & (S["s"] <= b)
+        have = np.isfinite(S["ground"])
+        skipped = int((sel & ~have).sum())          # no land within 100 m (D-234): counted, not used
+        sel &= have
         if sel.any():
             g = S["ground"][sel]
             how = "between_wall_ends"
         else:
-            d = np.hypot(S["x"] - mid.x, S["y"] - mid.y)
+            d = np.where(have, np.hypot(S["x"] - mid.x, S["y"] - mid.y), np.inf)
             k = int(np.argmin(d))
             if d[k] > cfg["wall_ground_fallback_m"]:
-                return {"points": 0, "how": "none", "ground_median": None, "ground_min": None, "ground_max": None}
+                return {"points": 0, "skipped": skipped, "how": "none", "ground_median": None, "ground_min": None, "ground_max": None}
             g = S["ground"][[k]]
             how = "nearest_point"
-        out = {"points": int(len(g)), "how": how, "ground_median": float(np.median(g)), "ground_min": float(g.min()),
+        out = {"points": int(len(g)), "skipped": skipped, "how": how, "ground_median": float(np.median(g)), "ground_min": float(g.min()),
                "ground_max": float(g.max()), "shore_part": j, "s_from": float(a), "s_to": float(b)}
         if top_ft is not None:
             out.update({"top_ft_navd88": top_ft, "height_median": top_ft - out["ground_median"],
                         "height_min": top_ft - out["ground_max"], "height_max": top_ft - out["ground_min"],
-                        "top_below_ground_somewhere": bool(top_ft < out["ground_max"])})
+                        # D-232: ground at or above the top counts as below; shares and 10th to 90th percentile
+                        "height_p10": top_ft - float(np.percentile(g, 90)), "height_p90": top_ft - float(np.percentile(g, 10)),
+                        "share_below": float((g >= top_ft).mean()),
+                        "top_below_ground_somewhere": bool(top_ft <= out["ground_max"])})
         return out
 
     def n_buildings(self, fd_ids):

@@ -98,7 +98,12 @@ d('What-If engine parity with Python', () => {
         expect(Math.abs(js.groundMin - py.ground_min), `${run.id}: lowest`).toBeLessThan(1e-9);
         expect(Math.abs(js.groundMax - py.ground_max), `${run.id}: highest`).toBeLessThan(1e-9);
         expect(js.belowGroundSomewhere, `${run.id}: below ground`).toBe(py.top_below_ground_somewhere);
+        // D-232, D-234: share below the ground and 10th to 90th percentile
+        expect(Math.abs(js.shareBelow - py.share_below), `${run.id}: share below`).toBeLessThan(1e-9);
+        expect(Math.abs(js.heightP10 - py.height_p10), `${run.id}: 10th`).toBeLessThan(1e-9);
+        expect(Math.abs(js.heightP90 - py.height_p90), `${run.id}: 90th`).toBeLessThan(1e-9);
       }
+      expect(js.skipped, `${run.id}: skipped`).toBe(py.skipped ?? 0);   // points with no land within 100 m (D-234)
     }
   });
 

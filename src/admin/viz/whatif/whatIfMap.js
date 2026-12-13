@@ -1,14 +1,14 @@
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import {
-  SETTINGS, benefitPerDollar, buildingId, elevate, explainBuilding, makeContext, picksForIds, pointLineDist, seawallReasons,
-  seawallTileKeys, snapToShore, tilesForBox, toUtm17, topHomes, wallGround,
+  SETTINGS, benefitPerDollar, buildingId, elevate, explainBuilding, groundAboveTop, makeContext, picksForIds, pointLineDist, seawallReasons,
+  seawallTileKeys, snapToShore, tilesForBox, toUtm17, topHomes, wallBetween, wallGround,
 } from './whatIfEngine.js';
-import { REASON_STYLE, buildingType, cardHtml, facts, moneyShort, nearestWater, reasonSentence, shortSentence } from './whatIfExplain.js';
+import { REASON_STYLE, RESIDENTS_TOOLTIP, buildingType, cardHtml, dryHtml, facts, groundChip, heightHtml, moneyShort, nearestWater, noGround, reasonSentence, residentFlag, shortSentence } from './whatIfExplain.js';
 import { loadJson, tileStore } from './whatIfData.js';
 import { markerList, projectsAfterExamples, setAside, tabChange } from './whatIfTabs.js';
 import { createTour } from './whatIfTour.js';
-import { FEW_COLOR, GRID_LEGEND, cellHtml, gridClasses, gridColor, gridGeo, hoverLine } from './whatIfGrid.js';
+import { DRY_COLOR, DRY_LABEL, DRY_LINE, FEW_COLOR, GRID_LEGEND, RAIN_NOTE, cellHtml, gridClasses, gridColor, gridGeo, hoverLine } from './whatIfGrid.js';
 
 mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN;
 
@@ -25,6 +25,7 @@ const FADE_ZOOM = 12.5;     // from here the grid fades out and the buildings fa
 const MAX_VIEW_TILES = 120; // worst case at zoom 12.5 on a 1920 x 1080 screen: 101 tiles with buildings, 10.7 MB (D-229)
 const DAMAGE_STOPS = [[0, '#d9dde1'], [100, '#fdd49e'], [1000, '#fc8d59'], [10000, '#d7301f'], [50000, '#7f0000']];
 const STILL_FLOODS = '#a3acb4';
+const LOW_STRETCH = '#b9b1a3';   // muted: stretches of a wall where the ground is already at or above its top (D-232)
 const PROTECTED = '#1a7f4b';
 const EMPTY = { type: 'FeatureCollection', features: [] };
 // the 1 km grid fades out from FADE_ZOOM to BUILDING_ZOOM (D-229); peak opacity v (lower on satellite imagery, D-226)
@@ -163,7 +164,7 @@ export function mount() {
     map.setPaintProperty('wi-grid', 'fill-opacity', gridFade(satellite ? GRID_OPACITY.satellite : GRID_OPACITY.map));
   }
 
-  let man = null; let ctx = null; let store = null; let dryStore = null; let shoreUtm = []; let shoreLL = []; let examples = []; let shoreGround = null; let grid = null; let gridPopup = null;
+  let man = null; let ctx = null; let store = null; let dryStore = null; let shoreUtm = []; let shoreLL = []; let examples = []; let shoreGround = null; let grid = null; let ngInView = false; let gridPopup = null;
   let tool = null;
   let ownProjects = null; // the user's own projects, set aside while the Examples tab is open (D-213)
   let damageExpr = STILL_FLOODS;
@@ -238,7 +239,7 @@ export function mount() {
     }
     map.addSource('wi-basin-labels', { type: 'geojson', data: { type: 'FeatureCollection', features: [...labelPts].map(([basin, v]) => (
       { type: 'Feature', properties: { basin }, geometry: { type: 'Point', coordinates: v.at } })) } });
-    for (const s of ['wi-areas', 'wi-walls', 'wi-hit', 'wi-draft', 'wi-reason', 'wi-links']) map.addSource(s, { type: 'geojson', data: EMPTY });
+    for (const s of ['wi-areas', 'wi-walls', 'wi-wall-low', 'wi-ends', 'wi-hit', 'wi-draft', 'wi-reason', 'wi-links']) map.addSource(s, { type: 'geojson', data: EMPTY });
     // satellite imagery (hidden until switched on); below every tool layer and above the light basemap and its labels
     map.addSource('wi-satellite', { type: 'raster', url: 'mapbox://mapbox.satellite', tileSize: 256 });
     map.addLayer({ id: 'wi-satellite', type: 'raster', source: 'wi-satellite', layout: { visibility: 'none' } });
@@ -248,6 +249,9 @@ export function mount() {
       paint: { 'fill-color': grid ? gridColor(grid.breaks.rounded) : FEW_COLOR, 'fill-opacity': gridFade(GRID_OPACITY.map) } });
     map.addLayer({ id: 'wi-grid-line', type: 'line', source: 'wi-grid', maxzoom: BUILDING_ZOOM,
       paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.2, 12, 0.8], 'line-opacity': gridFade(0.8) } });
+    // squares with buildings but no flooding: outlined so they read as "nothing here", not as a light damage class (D-231)
+    map.addLayer({ id: 'wi-grid-dry', type: 'line', source: 'wi-grid', maxzoom: BUILDING_ZOOM, filter: ['==', ['get', 'dry'], 1],
+      paint: { 'line-color': DRY_LINE, 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.6, 12, 1.2], 'line-opacity': gridFade(1) } });
     map.addLayer({ id: 'wi-basins-fill', type: 'fill', source: 'wi-basins', paint: { 'fill-color': '#3b6fb6', 'fill-opacity': 0.04 } });
     map.addLayer({ id: 'wi-basins-line', type: 'line', source: 'wi-basins', paint: { 'line-color': '#3b6fb6', 'line-width': 1.6, 'line-dasharray': [3, 2] } });
     map.addLayer({ id: 'wi-basins-label', type: 'symbol', source: 'wi-basin-labels',
@@ -257,10 +261,12 @@ export function mount() {
     map.addLayer({ id: 'wi-mpoints', type: 'circle', source: 'wi-mpoints', minzoom: 12, layout: { visibility: 'none' },
       paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2, 16, 4.5], 'circle-stroke-color': '#fff', 'circle-stroke-width': 0.8,
         'circle-color': ['interpolate', ['linear'], ['get', 'g'], -2, '#2c7bb6', 0, '#abd9e9', 2, '#ffffbf', 4, '#fdae61', 7, '#d7191c'] } });
-    // buildings the model expects water never to reach: faint hollow dots (D-200), under "Show why"
+    // buildings the model expects water never to reach: faint hollow dots, shown by default so areas with no flooding
+    // do not look empty (D-231; under "Show why" only before)
     map.addLayer({ id: 'wi-dry', type: 'circle', source: 'wi-dry', minzoom: FADE_ZOOM,
-      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 1.4, 16, 3, 18, 5.5], 'circle-color': '#ffffff',
-        'circle-stroke-color': '#9aa5ae', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 13, 0.6, 16, 1.2], 'circle-opacity': fadeIn(0.9), 'circle-stroke-opacity': fadeIn(1) } });
+      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 1.4, 16, 3, 18, 5.5], 'circle-color': ['case', ['==', ['get', 'ng'], 1], '#efe7d6', '#ffffff'],
+        'circle-stroke-color': ['case', ['==', ['get', 'ng'], 1], '#8a6d3b', '#b3bcc4'],   // no ground height: not modelled (D-233)
+        'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 13, 0.6, 16, 1.2], 'circle-opacity': fadeIn(0.9), 'circle-stroke-opacity': fadeIn(1) } });
     map.addLayer({ id: 'wi-buildings', type: 'circle', source: 'wi-buildings', minzoom: FADE_ZOOM,
       paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 1.8, 16, 4, 18, 7], 'circle-color': STILL_FLOODS,
         'circle-stroke-width': 0, 'circle-opacity': fadeIn(0.85), 'circle-stroke-opacity': fadeIn(1) } });
@@ -288,6 +294,12 @@ export function mount() {
       paint: { 'line-color': '#fff', 'line-width': ['case', ['get', 'sel'], 11, 8] } });
     map.addLayer({ id: 'wi-walls', type: 'line', source: 'wi-walls', filter: ['!=', ['get', 'ghost'], true], layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: { 'line-color': ['case', ['get', 'sel'], '#f47321', '#01321e'], 'line-width': ['case', ['get', 'sel'], 7, 5] } });
+    // stretches where the ground is as high as the top or higher: muted over the wall (D-232)
+    map.addLayer({ id: 'wi-wall-low', type: 'line', source: 'wi-wall-low', layout: { 'line-cap': 'butt', 'line-join': 'round' },
+      paint: { 'line-color': LOW_STRETCH, 'line-width': 7 } });
+    // the selected wall's two ends: drag one to move it; the wall is placed again along the shoreline on drop (D-232)
+    map.addLayer({ id: 'wi-ends', type: 'circle', source: 'wi-ends',
+      paint: { 'circle-radius': 7, 'circle-color': '#ffffff', 'circle-stroke-color': '#f47321', 'circle-stroke-width': 3 } });
     // the numbered project markers are page elements, not map layers (D-214): see drawMarkers
     map.addLayer({ id: 'wi-draft-line', type: 'line', source: 'wi-draft', paint: { 'line-color': '#f47321', 'line-width': 3, 'line-dasharray': [2, 1] } });
     map.addLayer({ id: 'wi-draft-pts', type: 'circle', source: 'wi-draft', filter: ['==', ['geometry-type'], 'Point'],
@@ -300,24 +312,9 @@ export function mount() {
     drawProjects();
   });
 
-  /** "Top 6 ft NAVD88 · about 2.0 ft above the ground (1.2 to 3.4 ft along the wall)" (D-227). */
-  function heightText(p) {
-    const g = p.ground;
-    const top = `top ${p.crest} ft NAVD88`;
-    if (!g || g.how === 'none') return top;
-    const f = (v) => (Math.abs(v) < 0.05 ? '0' : v.toFixed(1));
-    const where = g.heightMedian >= 0 ? `about ${f(g.heightMedian)} ft above the ground` : `about ${f(-g.heightMedian)} ft below the ground`;
-    if (g.points < 2) return `${top} · ${where}`;
-    let range;
-    if (g.heightMax < 0) range = `${f(-g.heightMax)} to ${f(-g.heightMin)} ft below, along the wall`;   // below the ground everywhere
-    else if (g.heightMin < 0) range = `${f(-g.heightMin)} ft below to ${f(g.heightMax)} ft above, along the wall`;
-    else range = `${f(g.heightMin)} to ${f(g.heightMax)} ft along the wall`;
-    return `${top} · ${where} (${range})`;
-  }
-
   /** The tooltip under the input ends with the height above the ground for the selected wall (M12 §7a). */
   function crestTip(p) {
-    const base = "Miami Beach requires 5.7 ft. Heights are measured from NAVD88, the same reference as FEMA's flood levels. The same top is used along the whole wall.";
+    const base = "Heights are measured from NAVD88, the same reference as FEMA's flood levels. The same top is used along the whole wall.";
     const g = p?.ground;
     const here = g && g.how !== 'none'
       ? ` About ${Math.abs(g.heightMedian).toFixed(1)} ft ${g.heightMedian >= 0 ? 'above' : 'below'} the ground here.` : '';
@@ -328,7 +325,7 @@ export function mount() {
   function applyLayers() {
     if (!mapReady) return;
     const vis = (id, on) => map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
-    for (const id of ['wi-dry', 'wi-basins-fill', 'wi-basins-line', 'wi-basins-label', 'wi-reason']) vis(id, why);
+    for (const id of ['wi-basins-fill', 'wi-basins-line', 'wi-basins-label', 'wi-reason']) vis(id, why);
     vis('wi-links', why && showLinks);
     vis('wi-shore', why || tool === 'seawall' || drawing?.kind === 'wall');
     vis('wi-mpoints', showPoints);
@@ -344,10 +341,13 @@ export function mount() {
     if (!why) {
       if (projects.length) items.push(dot(PROTECTED, 'Protected'));
       items.push(dot(STILL_FLOODS, projects.length ? 'Still floods' : 'Floods in a storm today'));
+      items.push(dot('#fff', 'Stays dry in every modelled storm', 'border:1px solid #b3bcc4'));
+      if (ngInView && map.getZoom() >= FADE_ZOOM) items.push(dot('#efe7d6', 'Not modelled: no ground height', 'border:1px solid #8a6d3b'));   // D-233
       if (projects.some((q) => q.kind === 'elevation')) items.push(dot(PROTECTED, 'Raised home', 'box-shadow:0 0 0 3px rgba(26,127,75,0.25)'));
     } else {
       items.push(`<div class="ramp"><span>Yearly damage</span>${DAMAGE_STOPS.slice(1).map(([, c]) => `<i style="background:${c}"></i>`).join('')}<span>$100 to $50k+</span></div>`);
-      items.push(dot('#fff', 'Stays dry in every storm', 'border:1px solid #9aa5ae'));
+      items.push(dot('#fff', 'Stays dry in every modelled storm', 'border:1px solid #b3bcc4'));
+      if (ngInView && map.getZoom() >= FADE_ZOOM) items.push(dot('#efe7d6', 'Not modelled: no ground height', 'border:1px solid #8a6d3b'));   // D-233
       if (p?.kind === 'seawall' && p.reasonCounts) {
         items.push(`<label class="switch sub"><input type="checkbox" id="links" ${showLinks ? 'checked' : ''}><span>Show each building's nearest water</span><button type="button" class="q" data-tip="Straight line to the closest open water (bay, canal or creek). Used to decide whether the wall is between the building and the water. It is not the path water would take.">?</button></label>`);
         items.push(`<div class="lg-h">Within 1 km of ${esc(p.name)}</div>`);
@@ -360,13 +360,14 @@ export function mount() {
     if (hasWall) items.push('<div><span class="ln" style="border-top:3px solid #f47321"></span>Wall</div>');
     if (why || tool === 'seawall' || drawing?.kind === 'wall') items.push('<div><span class="ln" style="border-top:2.5px solid #2f6db5"></span>Coast: walls go here</div>');
     if (map.getZoom() < BUILDING_ZOOM) items.push('<div class="muted">Zoom in to see buildings</div>');
+    items.push(`<div class="rain-note">${RAIN_NOTE}</div>`);   // D-231
     $('legend').innerHTML = `<label class="switch"><input type="checkbox" id="why" ${why ? 'checked' : ''}><span>Show why</span></label>${gridLegend()}<div class="items">${items.join('')}</div>`;
   }
   /** The 1 km squares' key, while they are on screen (D-229). */
   function gridLegend() {
     if (!grid || map.getZoom() >= BUILDING_ZOOM) return '';
     const rows = gridClasses(grid.breaks.rounded).map((c) => `<span><i style="background:${c.color}"></i>${c.label}</span>`).join('');
-    return `<div class="glegend"><p>${GRID_LEGEND}</p><div class="gclasses">${rows}<span><i style="background:${FEW_COLOR}"></i>Few buildings</span></div></div>`;
+    return `<div class="glegend"><p>${GRID_LEGEND}</p><div class="gclasses">${rows}<span><i style="background:${FEW_COLOR}"></i>Few buildings</span><span class="wide"><i style="background:${DRY_COLOR};box-shadow:inset 0 0 0 1px ${DRY_LINE}"></i>${DRY_LABEL}</span></div></div>`;
   }
   function setWhy(on) { why = on; applyLayers(); refreshBuildings(); drawProjects(); }
   $('legend').addEventListener('change', (e) => {
@@ -383,7 +384,7 @@ export function mount() {
     const [x1, y1] = toUtm17(b.getEast(), b.getNorth());
     const box = tilesForBox(x0, y0, x1, y1, man.tile_m);
     const keys = box.filter((k) => store.byKey.has(k)).slice(0, MAX_VIEW_TILES);
-    const dkeys = why ? box.filter((k) => dryStore.byKey.has(k)).slice(0, MAX_VIEW_TILES) : [];
+    const dkeys = box.filter((k) => dryStore.byKey.has(k)).slice(0, MAX_VIEW_TILES);   // always (D-231)
     await Promise.all([store.ensure(keys), dryStore.ensure(dkeys)]);
     if (removed) return;
     const features = [];
@@ -407,13 +408,15 @@ export function mount() {
         const c = t.cols;
         const f = new Array(t.n);
         for (let i = 0; i < t.n; i += 1) {
-          f[i] = { type: 'Feature', properties: { dk: k, i }, geometry: { type: 'Point', coordinates: [c.lon[i], c.lat[i]] } };
+          f[i] = { type: 'Feature', properties: { dk: k, i, ng: noGround(c.ground[i]) ? 1 : 0 }, geometry: { type: 'Point', coordinates: [c.lon[i], c.lat[i]] } };
         }
         dryFeatures.set(k, f);
       }
       dry.push(...dryFeatures.get(k));
     }
+    ngInView = dry.some((f) => f.properties.ng === 1);   // legend line only when one is loaded (D-233)
     map.getSource('wi-dry').setData({ type: 'FeatureCollection', features: dry });
+    renderLegend();
   }
   map.on('moveend', () => { refreshBuildings(); });
   map.on('zoomend', renderLegend);
@@ -440,12 +443,16 @@ export function mount() {
     if (p.kind === 'seawall') {
       // a drawn wall is placed on FEMA's coastal shoreline, as Part 2 placed real walls (D-200); the examples are on it already
       if (!p.onShore) {
-        const snap = snapToShore(p.drawn, shoreLL, shoreUtm, MAX_SHORE_M);
+        // after an end is dragged the wall follows the shoreline between its two ends (D-232); otherwise it is centred
+        // on the shoreline nearest the drawn line with the drawn length (D-200)
+        const snap = p.endsMode ? wallBetween(p.drawn[0], p.drawn[p.drawn.length - 1], shoreLL, shoreUtm, MAX_SHORE_M)
+          : snapToShore(p.drawn, shoreLL, shoreUtm, MAX_SHORE_M);
         p.line = snap ? snap.line : p.drawn;
         p.snapM = snap ? snap.movedM : null;
       }
       // the input is the top in ft NAVD88, like the storm levels; how tall that is above the ground is shown only (D-227)
       p.ground = wallGround(shoreGround, shoreUtm, p.line, man.seawall, p.crest);
+      p.lowStretches = groundAboveTop(shoreGround, shoreUtm, shoreLL, p.ground, p.crest);   // D-232
       await store.ensure(seawallTileKeys(p.line, man));
       // the reason for every flooding building near the wall, same rule as Module C (D-204)
       const whyRes = seawallReasons(store.tiles, p.line, p.crest, ctx);
@@ -455,7 +462,8 @@ export function mount() {
       p.buildingReason = whyRes.buildingReason;
       p.reasonOf = new Map(whyRes.items.map((q) => [`${q.key}|${q.i}`, q]));
       p.lengthFt = p.res.lengthM / FT;
-      p.shoreM = shoreDistance(p.drawn || p.line);
+      // with dragged ends, the farther end decides the "too far from the coast" warning (D-201, D-232)
+      p.shoreM = p.endsMode ? Math.max(shoreDistance([p.drawn[0]]), shoreDistance([p.drawn[p.drawn.length - 1]])) : shoreDistance(p.drawn || p.line);
       if (!p.costEdited) p.cost = Math.round(p.lengthFt * SETTINGS.seawall.unitCost);
     } else {
       if (p.mode === 'area') {
@@ -540,11 +548,16 @@ export function mount() {
 
   function drawProjects() {
     if (!mapReady) return;
-    const walls = []; const areas = []; const hits = [];
+    const walls = []; const areas = []; const hits = []; const lows = []; const ends = [];
     projects.forEach((p, k) => {
       const isSel = k === sel;
       if (p.kind === 'seawall' && p.line) walls.push({ type: 'Feature', properties: { k, sel: isSel, ghost: false }, geometry: { type: 'LineString', coordinates: p.line } });
-      if (p.kind === 'seawall' && p.snapM > 5) walls.push({ type: 'Feature', properties: { k, sel: isSel, ghost: true }, geometry: { type: 'LineString', coordinates: p.drawn } });
+      // the drawn line is not shown once the wall is placed (D-232); a wall that could not be placed stays where drawn
+      if (p.kind === 'seawall' && p.line) for (const c of p.lowStretches || []) lows.push({ type: 'Feature', properties: { k }, geometry: { type: 'LineString', coordinates: c } });
+      if (p.kind === 'seawall' && p.line && isSel) {
+        ends.push({ type: 'Feature', properties: { k, end: 0 }, geometry: { type: 'Point', coordinates: p.line[0] } });
+        ends.push({ type: 'Feature', properties: { k, end: 1 }, geometry: { type: 'Point', coordinates: p.line[p.line.length - 1] } });
+      }
       if (p.kind === 'elevation' && p.mode === 'area') areas.push({ type: 'Feature', properties: { k, sel: isSel }, geometry: { type: 'Polygon', coordinates: [[...p.ring, p.ring[0]]] } });
       if (p.kind === 'elevation') {
         const seenB = new Set();
@@ -562,6 +575,8 @@ export function mount() {
       }
     });
     map.getSource('wi-walls').setData({ type: 'FeatureCollection', features: walls });
+    map.getSource('wi-wall-low').setData({ type: 'FeatureCollection', features: lows });
+    if (!drag?.end) map.getSource('wi-ends').setData({ type: 'FeatureCollection', features: ends });
     map.getSource('wi-areas').setData({ type: 'FeatureCollection', features: areas });
     map.getSource('wi-hit').setData({ type: 'FeatureCollection', features: hits });
     const ps = projects[sel];
@@ -631,11 +646,10 @@ export function mount() {
     const notes = [];
     let what;
     if (p.kind === 'seawall') {
-      what = `${fmt(p.lengthFt)} ft long · ${heightText(p)}`;
+      what = `${fmt(p.lengthFt)} ft long · top ${p.crest} ft NAVD88`;
       const g = p.ground;
-      if (g.how === 'none') chips.push(chip('info', 'Ground height not known here', 'No measuring point within 500 m of this wall, so its height above the ground is not shown. The flood test uses the top only.'));
-      else if (g.how === 'nearest_point') chips.push(chip('info', 'Ground height from nearby coast', `No measuring point between the wall's ends; the nearest one (within 500 m) is used: ${g.groundMedian.toFixed(1)} ft NAVD88.`));
-      if (g.belowGroundSomewhere) chips.push(chip('warn', 'Top is below the ground in places', `Along part of this wall the ground is up to ${(-g.heightMin).toFixed(1)} ft higher than the top, so the wall adds nothing there.`));
+      const gc = groundChip(g);   // D-234: says when the points were skipped, not missing
+      if (gc) chips.push(chip('info', gc.short, gc.full));
 
       if (p.lengthFt < SHORT_WALL_FT) chips.push(chip('warn', 'Short wall: result may be too high', 'Under 200 ft. Water going around the ends of the wall is not modelled, so the result is likely too high.'));
       if (p.snapM == null && p.shoreM > MAX_SHORE_M) {
@@ -645,7 +659,7 @@ export function mount() {
         chips.push(chip('warn', 'Credited buildings are far from the wall', `Half the buildings credited to this wall are more than ${fmt(r.protectedMedianDistM)} m from it. That can be right on low ground, but check for small canals or creeks near them: FEMA's water lines miss some.`));
       }
       if (p.snapM > 5) {
-        chips.push(chip('info', 'Moved onto the coast line', `Placed on FEMA's coastal shoreline, ${fmt(p.snapM)} m from where you drew it: the model can only test a wall on that line. Your line is shown dashed.`));
+        chips.push(chip('info', 'Moved onto the coast line', `Placed on FEMA's coastal shoreline, ${fmt(p.snapM)} m from where you drew it: the model can only test a wall on that line. Drag the wall's ends to change where it starts and stops.`));
         notes.push(`Moved ${fmt(p.snapM)} m onto FEMA's coastal shoreline.`);
       }
       if (r.removedByInnerWater > 0) {
@@ -666,10 +680,11 @@ export function mount() {
       <div class="rhead"><div><b>${esc(p.name)}</b><span class="muted"> · ${what}</span></div><button type="button" class="linkbtn" id="remove">Remove</button></div>
       <p class="headline">Prevents about <b>${money(r.avoided.mid)}</b> a year in flood damage</p>
       ${p.note ? `<p class="exnote">${esc(p.note)}</p>` : ''}
+      ${p.kind === 'seawall' ? heightHtml(p.ground) : ''}
       ${areaLine}
       <div class="three">
         <div><span class="n">${fmt(r.buildingsProtected)}</span><span class="l">buildings protected</span></div>
-        <div><span class="n">${fmt(r.residentsProtected)}</span><span class="l">residents protected</span></div>
+        <div title="${esc(RESIDENTS_TOOLTIP)}"><span class="n">${fmt(r.residentsProtected)}</span><span class="l">estimated residents protected${r.residentsUnavailable ? ` <span class="muted">(${fmt(r.residentsUnavailable)} ${r.residentsUnavailable === 1 ? 'building' : 'buildings'} without data)</span>` : ''}</span></div>
         <div class="bcr ${good ? 'good' : 'poor'}"><span class="n">${ratio(b7)}</span><span class="l">back per $1</span><span class="badge">${good ? 'Pays back' : 'Does not pay back'}</span></div>
       </div>
       <div class="costrow">${editingCost
@@ -800,7 +815,7 @@ export function mount() {
     if (t.closest('[data-tool]')) setTool(t.closest('[data-tool]').dataset.tool);
     else if (t.closest('[data-emode]')) { emode = t.closest('[data-emode]').dataset.emode; cancelDrawing(); renderElevHelp(); }
     else if (t.closest('[data-top]')) {
-      // rule heights (D-227): Miami Beach 5.7 ft, City of Miami and county 6.0 ft
+      // rule height (D-232): Miami-Dade County's 6.0 ft minimum (one button; the tooltip explains stricter local rules)
       const v = Number(t.closest('[data-top]').dataset.top);
       $('crest').value = String(v); $('crest-out').textContent = `${v} ft`;
       const p = projects[sel];
@@ -923,7 +938,7 @@ export function mount() {
     card.uses = js.map((j) => {
       const e = explainBuilding(t, j, ctx, opts);
       const after = raised && !raised(j) ? e.eydBefore : e.eydAfter;
-      return { label: buildingType(man.lists.occtype[t.cols.occ[j]]), code: man.lists.occtype[t.cols.occ[j]], before: e.eydBefore, after };
+      return { label: buildingType(man.lists.occtype[t.cols.occ[j]]), code: man.lists.occtype[t.cols.occ[j]], id: t.cols.fd_id[j], before: e.eydBefore, after };
     });
     card.total = { before: card.uses.reduce((a, u) => a + u.before, 0), after: card.uses.reduce((a, u) => a + u.after, 0) };
     card.title = `Building with ${js.length} uses`;
@@ -998,7 +1013,8 @@ export function mount() {
 
   function showDry(f, lngLat) {
     const c = dryStore.tiles.get(f.properties.dk).cols; const i = f.properties.i;
-    const html = `<b>Stays dry in all five storms</b><br>${c.res1[i] ? 'Single-family home' : 'Building'}${c.sqft[i] > 0 ? `, ${fmt(c.sqft[i])} sq ft` : ''}<br>About ${fmt(c.residents[i])} residents`;
+    const html = dryHtml({ res1: c.res1[i], sqft: c.sqft[i], residents: c.bldg_residents?.[i], gq: c.bldg_res_gq?.[i],
+      flag: residentFlag(c, i, man), ground: c.ground[i] }, fmt);   // D-233, D-236
     popup.remove();
     infoPopup.setLngLat(lngLat).setHTML(html).addTo(map);
   }
@@ -1017,8 +1033,21 @@ export function mount() {
     } while (pending && !removed);
     busy = false;
   }
-  function startDrag(e) {
+  function startEndDrag(e) {
     if (drawing) return;
+    const f = e.features?.[0];
+    if (!f) return;
+    e.preventDefault();
+    const k = Number(f.properties.k);
+    const p = projects[k];
+    const other = Number(f.properties.end) === 0 ? p.line[p.line.length - 1] : p.line[0];
+    drag = { k, end: true, other };
+    map.dragPan.disable();
+    map.getCanvas().style.cursor = 'grabbing';
+  }
+  function startDrag(e) {
+    if (drawing || drag) return;
+    if (map.queryRenderedFeatures(e.point, { layers: ['wi-ends'] }).length) return;   // an end handle takes it (D-232)
     const f = map.queryRenderedFeatures(e.point, { layers: ['wi-walls', 'wi-walls-ghost', 'wi-areas-fill'] })[0];
     if (!f) return;
     e.preventDefault();
@@ -1031,6 +1060,15 @@ export function mount() {
   }
   function moveDrag(e) {
     if (!drag) return;
+    if (drag.end) {
+      // while an end moves: the handle and a straight preview; the wall is placed on the shoreline on drop (D-232)
+      drag.at = [e.lngLat.lng, e.lngLat.lat];
+      map.getSource('wi-ends').setData({ type: 'FeatureCollection', features: [
+        { type: 'Feature', properties: { end: 0 }, geometry: { type: 'Point', coordinates: drag.other } },
+        { type: 'Feature', properties: { end: 1 }, geometry: { type: 'Point', coordinates: drag.at } }] });
+      map.getSource('wi-draft').setData({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [drag.other, drag.at] } }] });
+      return;
+    }
     const dx = e.lngLat.lng - drag.start[0]; const dy = e.lngLat.lat - drag.start[1];
     const moved = drag.orig.map(([lo, la]) => [lo + dx, la + dy]);
     const p = projects[drag.k];
@@ -1040,10 +1078,28 @@ export function mount() {
   }
   function endDrag() {
     if (!drag) return;
+    const d = drag;
     drag = null;
+    if (d.end) {
+      map.getSource('wi-draft').setData(EMPTY);
+      if (d.at) {
+        const p = projects[d.k];
+        Object.assign(p, { drawn: [d.other, d.at], endsMode: true, onShore: false });
+        update(p);
+      } else drawProjects();
+    }
     map.dragPan.enable();
     map.getCanvas().style.cursor = '';
   }
+  map.on('mousedown', 'wi-ends', startEndDrag);
+  map.on('touchstart', 'wi-ends', (e) => { if (e.points.length === 1) startEndDrag(e); });
+  map.on('mouseenter', 'wi-ends', () => { if (!drawing && !drag) map.getCanvas().style.cursor = 'grab'; });
+  map.on('mouseleave', 'wi-ends', () => { if (!drawing && !drag) map.getCanvas().style.cursor = ''; });
+  map.on('mousemove', 'wi-wall-low', (e) => {
+    if (drag) return;
+    popup.setLngLat(e.lngLat).setHTML('Ground here is higher than the wall top.').addTo(map);
+  });
+  map.on('mouseleave', 'wi-wall-low', () => popup.remove());
   map.on('mousedown', 'wi-walls', startDrag);
   map.on('mousedown', 'wi-walls-ghost', startDrag);
   map.on('mousedown', 'wi-areas-fill', startDrag);

@@ -8,20 +8,24 @@ wall is then ground at the wall + height, in ft NAVD88, the datum of the storm w
 Stations every STEP_M metres along the shoreline the What-If tool snaps walls to (shoreline.geojson, the FEMA
 2027 transect baseline simplified to 2 m). At each station the 3DEP DEM (the same surface as every building's
 ground, D-166) is read every 2 m outward from the line on both sides, out to 100 m, as the mean of the 3 x 3
-cells (1 m cells). Water is empty in the DEM, and the FEMA line can sit tens of metres from where land
+cells (1 m cells). Since D-234 a cell counts as water when it is empty or at or below WATER_FT (1 ft NAVD88: 3DEP stores
+open water as a flat surface at about 0.2 ft, close to Virginia Key's mean higher high water, 0.23 ft NAVD88),
+and a sample is the MEDIAN of the land cells (at least 3 of 9); before D-234 it was the mean of all non-empty
+cells, so flattened water counted as land (D-232 study). The FEMA line can sit tens of metres from where land
 starts, so on each side the first FIRST_N values with land are kept: the ground nearest the water's edge.
 The land side is the side where land starts closer to the line (ties: the higher one). The station's ground
 is the median of those values. Only where a station's points fall outside the 3DEP tiles (the islands and
 keys of south Biscayne Bay, outside the county's lidar project) is the NOAA 3 m DEM (2015 and 2018 county lidar,
 the source of the public Elevation layer and of the buildings' fallback in D-166) read the same way; where
-3DEP covers the area but is empty, that is water, and NOAA there picks up values at the water's edge. A
-station with neither takes the nearest station with a value within FILL_M metres. `source` says which.
+3DEP covers the area but is empty, that is water, and NOAA there picks up values at the water's edge. A station with no land within 100 m on either side is skipped (no value, source "skipped_no_land"; since
+D-234: before, it took the nearest station's value within FILL_M metres). `source` says which.
 
 Writes data/processed/benefit/shore_ground_3dep.parquet (line, s_m = position along the line, x_utm, y_utm,
 ground_ft_navd88, source) and a
 summary json. Must not import geopandas or pyogrio (see sample_rasters.py).
 """
 import json
+import warnings
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -41,7 +45,8 @@ from compare_dem import ENV, FT, tile_urls  # noqa: E402
 STEP_M = 20.0
 OFFSETS_M = tuple(float(d) for d in range(2, 101, 2))
 FIRST_N = 3
-FILL_M = 200.0
+FILL_M = 200.0        # no longer used (D-234: stations without land are skipped, not filled)
+WATER_FT = 1.0        # cells at or below this (ft NAVD88) are water (D-234; see M12 for the justification)
 BLOCK = 512
 NOAA_WATER = -50.0   # metres; the NOAA DEM codes open water as -99 m (as sample_rasters.DEM_WATER)
 
@@ -109,13 +114,16 @@ def sample(e, n):
                 with rasterio.Env(**ENV), rasterio.open("/vsicurl/" + urls[t]) as r:
                     a = r.read(1, window=Window(bc * BLOCK - 1, br * BLOCK - 1, BLOCK + 2, BLOCK + 2),
                                boundless=True, fill_value=nod).astype(float)
-                a[(a == nod) | (a < -50)] = np.nan
+                a[(a == nod) | (a < -50) | (a <= WATER_FT * FT)] = np.nan   # empty or water-like (D-234)
                 rr = row[loc] - br * BLOCK + 1
                 cc = col[loc] - bc * BLOCK + 1
                 win = np.stack([a[rr + i, cc + j] for i in (-1, 0, 1) for j in (-1, 0, 1)])
                 cnt = np.isfinite(win).sum(0)
-                with np.errstate(invalid="ignore"):
-                    return loc, np.where(cnt >= 3, np.nansum(win, 0) / np.maximum(cnt, 1), np.nan)
+                out_v = np.full(len(loc), np.nan)
+                ok3 = cnt >= 3                     # median only where 3 or more land cells (no all-empty slices)
+                if ok3.any():
+                    out_v[ok3] = np.nanmedian(win[:, ok3], 0)   # median of land cells (D-234)
+                return loc, out_v
             except Exception:
                 if attempt == 4:
                     raise
@@ -153,7 +161,7 @@ def sample_noaa(e, n):
                 with rasterio.Env(**ENV), rasterio.open(url) as r:
                     a = r.read(1, window=Window(tc * bx, tr * by, bx, by), boundless=True, fill_value=nod).astype(float)
                 v = a[rows[idx] - tr * by, cols[idx] - tc * bx]
-                v[(v == nod) | (v < NOAA_WATER)] = np.nan
+                v[(v == nod) | (v < NOAA_WATER) | (v <= WATER_FT * FT)] = np.nan   # water-like too (D-234)
                 return idx, v
             except Exception:
                 if attempt == 4:
@@ -220,21 +228,14 @@ def main():
         use = miss[np.isfinite(gn[miss])]
         g[use] = gn[use]
         src[use] = "noaa_3m_land_side"
-    # stations with no land-side value: nearest station with one, within FILL_M
-    good = np.flatnonzero(np.isfinite(g))
-    bad = np.flatnonzero(~np.isfinite(g))
-    if len(bad) and len(good):
-        from scipy.spatial import cKDTree
-        d, j = cKDTree(np.c_[S.x.to_numpy()[good], S.y.to_numpy()[good]]).query(np.c_[S.x.to_numpy()[bad], S.y.to_numpy()[bad]])
-        fill = d <= FILL_M
-        g[bad[fill]] = g[good[j[fill]]]
-        src[bad[fill]] = "nearest_station"
-    src[~np.isfinite(g)] = "none"
+    # stations with no land within 100 m on either side are skipped (D-234), not filled from a neighbour
+    src[~np.isfinite(g)] = "skipped_no_land"
     out = pd.DataFrame({"line": S.line, "s_m": S.s.round(2), "x_utm": S.x.round(2), "y_utm": S.y.round(2),
                         "ground_ft_navd88": np.round(g, 2), "source": src})
     out.to_parquet(paths.SHORE_GROUND_PARQUET, index=False)
     gg = out.ground_ft_navd88.dropna()
-    R = {"stations": len(out), "step_m": STEP_M, "offsets_m": [OFFSETS_M[0], OFFSETS_M[-1]], "first_n": FIRST_N, "seconds": round(time.time() - t0),
+    R = {"decision": "D-234", "stations": len(out), "step_m": STEP_M, "offsets_m": [OFFSETS_M[0], OFFSETS_M[-1]], "first_n": FIRST_N,
+         "water_ft": WATER_FT, "sample": "3 x 3 median of land cells (>= 3 of 9)", "seconds": round(time.time() - t0),
          "source_counts": out.source.value_counts().to_dict(),
          "ground_ft_navd88": {"p05": round(float(gg.quantile(.05)), 2), "median": round(float(gg.median()), 2),
                               "p95": round(float(gg.quantile(.95)), 2)},

@@ -6188,6 +6188,325 @@ D-113.
 - Affects: `src/admin/viz/whatif/whatIfEngine.js` (SETTINGS),
   `whatIfMap.js`, `whatIfEngine.test.js`.
 
+### D-231. Show where nothing floods, so empty areas do not look like missing data
+
+- Date: 1 Dec 2026. Status: Done on branch `whatif-grid` (PR #13), not
+  pushed. Decided by: the user (explain, do not change the model; faint dry
+  dots by default; light neutral squares; a legend line on rain flooding).
+- What happened: areas such as Little Havana looked empty on the What-If
+  map. Little Havana, in an approximate box (lon -80.235 to -80.200, lat
+  25.757 to 25.775; not an official boundary): 7,887 records, 7,184
+  buildings; 1,309 buildings flood in at least one storm, 5,875 (82%) stay
+  dry in every modelled storm. FEMA 2027 zones by record: X 6,804, AE 779,
+  AH 304. Not in the C-8 or C-9 basin, so no rain model levels (0 records);
+  coastal levels for 1,350 records and FEMA map levels for the 304 AH
+  records. Ground median 9.8 ft NAVD88 (10th to 90th: 6.7 to 13.0). Records
+  wet by storm: 100, 129, 668, 953, 1,470 (10 to 500-year). Dry buildings
+  were drawn only under "Show why", and squares with no flooding building
+  were not drawn.
+- What is wrong: no data looked like no buildings.
+- How we are fixing it (display only):
+  1. Dry buildings shown by default from zoom 12.5 as faint outline dots,
+     "Stays dry in every modelled storm". Reuses the dry tiles already in the
+     bucket (no new files): 2.97 MB for 240,323 records countywide; worst
+     screen at zoom 12.5: 1.6 MB (1920 x 1080), 0.7 MB (phone).
+  2. Grid: squares with buildings but no flooding (284 squares, 59,645
+     buildings) are drawn near-white (#f8f7f4) with a beige outline
+     (#c4bcab), "No flooding in modelled storms", distinct from grey "Few
+     buildings" and from the lowest damage class. Hover: "No flooding in
+     modelled storms · 934 buildings" (1 to 9 read "fewer than 10"). Colour
+     breaks and all other squares unchanged. grid.json 0.36 -> 0.44 MB.
+  3. Legend line, always: "Rain flooding is only modelled in the C-8 and C-9
+     basins; elsewhere only coastal storm flooding and FEMA's mapped 100-year
+     flood levels are shown." The user's wording ended at "coastal storm
+     flooding"; FEMA map levels were added because 10,947 flooding records,
+     all outside C-8 and C-9, flood only from them (304 in Little Havana).
+- Decision: Adopted.
+- Reason: The user's decision; the model is unchanged.
+- Evidence: grid parity includes the new squares (all 1,685 squares and
+  the dry flag match Python). 215 tests, lint, build. Before and after
+  screenshots of Little Havana at zoom 11.5 and 14.5 (dev build); desktop
+  1280 x 800 and satellite checked. Not checked in Safari or on a real phone.
+- Affects: `scripts/benefit/what_if_grid.py`, `whatIfGrid.js`,
+  `whatIfGridParity.test.js`, `whatIfMap.js`, `whatIfMap.css`. grid.json
+  must be uploaded again before the PR is merged (the bucket has the D-229
+  version; the code works with it, without the new squares).
+
+### D-232. Seawall input: one county preset, height shares on the card, ground-above-top stretches, draggable ends; shoreline ground variants studied
+
+- Date: 1 Dec 2026. Status: Done on branch `whatif-grid` (PR #13), not
+  pushed. Shoreline ground method NOT changed (study only). Decided by: the
+  user (all display items and the study); Claude Code (details below).
+- What happened: the input offered two presets (5.7 ft Miami Beach, 6.0 ft
+  City of Miami and county); the card gave a min to max height range that a
+  single bad point can stretch; a drawn wall left a dashed line after it was
+  placed and could only be moved as a whole. The user asked which measuring
+  points under a downtown/Museum Park wall (4,083 ft, top 12 ft) have ground
+  above 12 ft and whether 3DEP is wrong there.
+- How we are fixing it (display only):
+  1. One preset "6.0 ft · Miami-Dade County minimum" with the user's
+     tooltip (stricter local rules; City of Miami also 6 ft; Miami Beach 5.7
+     ft, so the county's 6 ft governs). Default stays 6.0 ft NAVD88. The
+     5.7 ft mention is removed from the input's tooltip.
+  2. Card, from the measuring points between the wall's ends (D-227): "Top
+     is X ft above the ground (typical)" (median) with the 10th to 90th
+     percentile ("along most of the wall"); lowest and highest on hover;
+     "Above the ground along N% of the wall; below the ground along M%
+     (ground there is already higher than the top, so the wall adds nothing
+     there)" (points are every 20 m, so the share of points is the share of
+     length; "below" = ground at or above the top). The old chip "Top is
+     below the ground in places" is replaced by this line. Percentiles:
+     linear (numpy default). The lines sit under the headline so the damage
+     figure stays first on phones.
+  3. Map: stretches where ground >= top drawn in a muted colour (#b9b1a3)
+     over the wall, each such point covering 10 m on either side (half the
+     spacing), cut at the wall's ends; hover "Ground here is higher than the
+     wall top."
+  4. The dashed drawn line is no longer shown. The selected wall shows two
+     end handles; dragging one re-places the wall along the shoreline
+     between the two ends on drop (the nearest shoreline part both ends
+     share). If an end is more than 500 m from it the wall stays where
+     drawn and the "Too far from the coast to value" warning shows (D-201;
+     with dragged ends the farther end decides).
+  5. Points with no ground value are counted as skipped and left out; the
+     card then says "N points skipped: no clear land within 100 m of the
+     shoreline there". The current file has none, so this shows only if the
+     method changes (option c below).
+- Museum Park report (the user's exact wall is not stored; two 4,08x ft
+  placements at top 12 ft on shoreline part 57 were studied: A north,
+  25.7852 to 25.7957; B south, 25.7795 to 25.7902). Downtown (lat 25.765 to
+  25.800, lon -80.20 to -80.15, 1,078 points) has 3 points at or above 12
+  ft: 25.7803, -80.1852 (15.62 ft; on the Port Boulevard bridge deck in the
+  imagery; neighbours 20 m away 5.28 and 4.47 ft: the 3DEP bare-earth
+  surface kept the bridge, a 3DEP artefact for this purpose); 25.7652,
+  -80.1855 (13.24 ft; along a building's waterfront podium at the Miami
+  River mouth); 25.7713, -80.1549 (13.12 ft; a sand or fill stockpile, real
+  raised ground). Only the bridge point is under a Museum Park placement
+  (B). A has no point at or above 12 ft (highest 7.71 ft).
+- Shoreline ground variants (`scripts/benefit/shore_ground_variants.py`,
+  outputs `shore_ground_variants.{json,csv}`; current method recomputed from
+  the raw cells matches the file exactly): 3DEP stores open water as a flat
+  surface at 0.2 ft NAVD88, not as empty, so the current method counts it as
+  land; every studied point reports land at the first sample (2 m). Points
+  at 0.2 ft: 15 of 62 in B, 2 of 62 in A, 0 of 8 in Example 1; their 27
+  cells are 21 to 27 water-like (at or below 1 ft). Variants: (a) cells at
+  or below 1 ft are water; (b) 3 x 3 median instead of mean; (c) as a+b,
+  points with no land on either side within 100 m are skipped instead of
+  filled from up to 200 m. Height above the ground (top - ground), typical;
+  10th to 90th; lowest to highest; share below:
+
+  | Wall | Current | a | b | a+b | c |
+  |---|---|---|---|---|---|
+  | Example 1, top 7 | 1.95; 0.70 to 3.25; 0.61 to 4.48; 0% | same | 1.92; 0.70 to 3.26; 0.63 to 4.44 | as b | as b, 0 skipped |
+  | Museum Park A, top 12 | 8.04; 6.67 to 9.86; 4.29 to 11.80; 0% | 7.95; 6.66 to 9.67; 4.29 to 10.71 | 7.99; 6.67 to 9.82 | 7.96; 6.61 to 9.53; 4.34 to 10.69 | as a+b, 0 skipped |
+  | Museum Park B, top 12 | 7.60; 6.51 to 11.80; -3.62 to 11.80; 1.6% | 7.32; 6.41 to 8.06; -3.62 to 8.49; 1.9% (52 pts) | 7.58; 6.51 to 11.80 | 7.28; 6.40 to 8.02; -3.63 to 8.43; 1.9% (52 pts) | as a+b, 10 skipped |
+
+  (a) is what matters: it changes 6 of 62 points in A (2 water readings at
+  0.2 ft and 4 low readings of 1.4 to 2.3 ft mixing water cells, now 2.2 to
+  3.3 ft) and 6 of 62 in B (5 water readings and 1 mixed); where there is no
+  land within 100 m (a marina mouth and a boat slip in B) it leaves no value
+  (10 points). (b) moves values by at most 0.28 ft except at water points. No variant removes the
+  bridge deck (15.6 ft): it is not water; a spike rule would be needed.
+- Decision: display items adopted. Ground method: not changed; proposal for
+  the user: rebuild all 18,142 points with (a) and (c) (and (b) optional),
+  then upload shore_ground.json; the card's "N points skipped" is ready.
+- Display only: the flood test uses the top, never the ground (D-227).
+  Checked in the dev build: Example 1 $319,321 a year, 67 buildings, cost
+  $1,920,092, $2.02 per $1, and Museum Park A $783,932, 41 buildings, $0.67,
+  the same before and after.
+- Evidence: 224 tests (new: percentiles and shares, skipped points,
+  stretches, wall between dragged ends and the 500 m case, card wording,
+  one preset), lint, build. Dev build at 1280 x 800 and 375 x 812: preset,
+  card, muted stretch and hover, end drag (B's south end to 25.7840: 2,256
+  ft, re-placed 28 m from the drop), the 500 m warning (660 m). Not Safari,
+  not a real phone.
+- Affects: `whatIfEngine.js` (wallGround fields, quantile, shoreSubstring,
+  groundAboveTop, wallBetween), `whatIfExplain.js` (heightHtml),
+  `whatIfMap.{js,html,css}`, tests; new `scripts/benefit/shore_ground_variants.py`.
+
+### D-233. Buildings over water: report on the Stiltsville-area record and a countywide count (no model change)
+
+- Date: 3 Dec 2026. Status: Done on branch `whatif-grid` (PR #13; the
+  label commit was made on `over-water-check` and brought over as
+  `0bb0c09`; `over-water-check` is dropped), not pushed. Model and exports
+  unchanged; map label changed (option B). Decided by: the user (report
+  first; then "label, not exclude", option B, for every record with no
+  ground value; final popup wording by the user).
+- What happened: the user clicked a building in Biscayne Bay (probably
+  Stiltsville, Biscayne National Park) that the What-If map shows as "Stays
+  dry in every modelled storm".
+- The record: NSI fd_id 100198351 (the only NSI record in the Stiltsville
+  area; the click itself was not captured, so this is inferred). GOV1, 1
+  story, slab (found_ht 0.25 ft), 1,282 sq ft (Bing footprint), structure
+  $208,395, contents $145,876, 0 residents, lon -80.174441, lat 25.654564,
+  about 1.97 km from the mapped shoreline. NSI: firmzone OPEN WATER, ground
+  0.0 ft. Parcel 3052070000010 (DOR use 080), tract 12086990000 (water
+  tract, no other records).
+- Ground and floor used: 3DEP 1 m blank and NOAA 3 m blank, so the ground
+  used is empty. `build_ffe.py` fills a ground only to set the floor: tract
+  median (none) then county median 7.554 ft NAVD88; floor 8.354 ft NAVD88
+  (estimated, foundation_only, +0.8 ft NFIP county floor height).
+- FEMA: 2027 zone OPEN WATER, no BFE (2009 NFHL: OPEN WATER).
+- Water levels used per storm (10, 25, 50, 100, 500-year): none. The
+  coastal source has a level (2.5, 2.8, 5.9, 7.2, 8.6 ft NAVD88) but the
+  extent cap (D-170) keeps a level only inside the FEMA 2027 SFHA (and the
+  0.2% zone for the 500-year storm); OPEN WATER is outside it. Rain and map
+  sources: none.
+- Why it says "stays dry": the export calls a building dry when no storm
+  level is above the ground used (`export_what_if.py`). Here there is no
+  level after the cap and no ground, and "level > empty ground" is false,
+  so it is labelled dry. It was not modelled, it is not dry.
+- Countywide count (`scripts/benefit/over_water_check.py`): rule = 3DEP
+  ground blank or <= 1.0 ft NAVD88 AND FEMA open water (2027 or 2009).
+  Result: 1 record (this one), $354,271 structure + contents, 0 flooding
+  today, $0 expected yearly damage. Only 1 of 627,252 records is in OPEN
+  WATER in either FEMA map (and in NSI's own firmzone). Context: 3 records
+  have a blank ground used (all labelled dry): this one and fd_id
+  100202430/100202431 (GOV1 + COM3 at -80.179953, 25.784857, Watson Island
+  seaplane/marina area, DOR use 020, NSI ground -1.64 ft, FEMA 2027 VE BFE
+  10 ft, levels 2.4 to 8.4 ft, floor 10.8 ft: with NSI's ground they would
+  be wet in all 5 storms, still $0 damage because no level reaches the
+  floor). 286 records
+  have 3DEP ground <= 1 ft but are not in open water; they are on land
+  (3DEP stores open water at about 0.2 ft, D-232) and are modelled normally
+  (265 of the 289 low-or-blank records flood today).
+- Options (for the user): (A) exclude from counts; (B) keep, but show
+  "Building over water, not modelled" instead of "Stays dry". Either way
+  totals do not change ($0 damage today). Recommended: B, applied to every
+  record with no ground used (3 records), with the label "No ground height
+  (over water), not modelled"; the building count (570,111) stays the same
+  and nothing is hidden. Option A would change the building count by 1 to
+  3 and needs D-218's counting rule updated.
+- Decision: Adopted, option B (display only). On the What-If map a dry-tile
+  building whose ground is empty (3 records) is drawn as a light beige dot
+  with a brown outline (#efe7d6 / #8a6d3b) instead of the white "dry" dot,
+  and its popup reads (the user's wording, 3 Dec 2026): "Not modelled: no
+  ground height here (over water or no elevation data), so we can't tell if
+  it floods." followed by the building's type, size and residents. A legend
+  line "Not modelled: no ground height" appears only while such a building
+  is on screen. On the 1 km grid (D-229), `grid.json` counts these
+  buildings per square (`no_ground`); a "no flooding" square whose
+  buildings all have no ground (the Stiltsville square, 1 building) shows
+  the same sentence; the Watson Island square (66 buildings, 1 without
+  ground) keeps its normal label. Rule: ground value empty (the export's
+  "ground used"); not limited to FEMA open water (a narrower rule, open
+  water only, 1 record, was tried and dropped on the user's instruction).
+  Counts (570,111 buildings) and all totals unchanged; nothing excluded. The dry tiles
+  already store the empty ground (checked: exactly fd_id 100198351,
+  100202430, 100202431), so no new export or upload is needed.
+- Reason: the user's choice; honest label, nothing hidden, no count change.
+- Evidence: `over_water_check.py` (JSON printed, or `--out`), run 3 Dec
+  2026 with Python 3.14.7, pandas 3.0.6, numpy 2.5.3 on the processed
+  benefit data in the `admin-what-if` worktree (module_a_depth.parquet 12
+  Nov 2026).
+- Evidence (display): `whatIfExplain.test.js` (3 new tests: blank ground
+  only, wording, dry wording unchanged), lint, `vite build`. Not checked in
+  the browser: the admin page needs sign-in and none was saved for the dev
+  port. The scenario test suite fails to load in this worktree (needs a
+  private output file); unrelated.
+- Affects: `whatIfExplain.js` (`noGround`, `dryHtml`), `whatIfMap.js`
+  (dry dot colour, dry popup, legend line), `whatIfExplain.test.js`;
+  `what_if_grid.py` and `whatIfGrid.js` (`no_ground` per square, grid
+  label), `whatIfGridParity.test.js` (the count matches Python in every
+  square). Private file to upload: `grid.json` (with D-234's files).
+
+### D-234. Shoreline ground rebuilt: water cutoff 1 ft NAVD88, 3 x 3 median, points without land skipped
+
+- Date: 3 Dec 2026. Status: Done on branch `whatif-grid` (PR #13), not
+  pushed; `shore_ground.json` NOT uploaded (waiting for the user, after the
+  blind audit). Decided by: the user (D-232 follow-up: variants a + b + c,
+  no bridge spike rule); method details by Claude Code.
+- What happened: the D-232 study showed that 3DEP stores open water as a
+  flat surface at about 0.2 ft NAVD88 (hydro-flattening), so the measuring
+  points counted water as land, and points with no land were filled from a
+  neighbour up to 200 m away.
+- How we are fixing it (`build_shore_ground.py`, display only):
+  (a) a 1 m cell at or below 1.0 ft NAVD88 is water (also for the NOAA 3 m
+  cells used outside the 3DEP tiles); (b) a sample is the median of the
+  land cells in its 3 x 3 block (at least 3 of 9), was the mean of all
+  non-empty cells; (c) a station with no land within 100 m on either side
+  is skipped (ground empty), no longer filled from the nearest station.
+  Skipped stations are exported as null in `shore_ground.json` (all 19,723
+  stations, was 18,142 with values); Module C and the browser count them as
+  skipped and leave them out; the card says "N points skipped". Python's
+  `top_below_ground_somewhere` now uses ground >= top, as the browser
+  (D-232); Python also reports skipped, share below and the 10th and 90th
+  percentiles, and the parity test compares them.
+- The 1 ft cutoff (vault M12 §7d): NOAA Virginia Key 8723214, epoch
+  1983-2001: MHHW 2.25 ft and NAVD88 2.02 ft above MLLW, so MHHW = 0.23 ft
+  NAVD88 (datum page, read 3 Dec 2026). Sea level rise to the lidar (project
+  metadata: collected 21 Jan to 22 Feb 2024; tile metadata 27 Dec 2023 to
+  29 May 2024; taken as 2024.2): NOAA's station trend 1.26 +/- 0.04 in per
+  decade (1931 to 2025) x 31.7 years from the epoch middle (1992.5) = 0.33
+  ft; NOAA's page also shows +0.54 ft observed from 1992.5 to 2023.5. MHHW
+  at the lidar = 0.56 ft (trend) to 0.78 ft (observed) NAVD88. 3DEP project
+  FL_MiamiDade_D23 (QL1): 10-cm RMSEz accuracy class (0.33 ft); required
+  NVA 19.6 cm at 95%. MHHW + 1 RMSEz = 0.89 to 1.11 ft: 1.0 ft is in that
+  range.
+- Results: 19,723 stations; 11,696 3DEP, 1,760 NOAA, 6,267 skipped (31.8%;
+  was 1,581 with no value). Skipped by area: north of 25.70 deg (urban
+  coast) 346 of 7,263 (5%); 25.55 to 25.70 deg 675 of 1,632 (41%); south of
+  25.55 deg 5,246 of 10,828 (48%). The 4,686 points newly skipped had old
+  values of -0.63 to 0.27 ft (10th to 90th; median -0.50 ft): ground below
+  MHHW at the lidar dates (mangrove and marsh edges), not only 0.2 ft
+  flattened water. Of the 13,456 points with a value before and after,
+  12,264 (91%) changed, median 0.59 ft (90th percentile 2.71 ft); before,
+  408 points read exactly 0.2 ft. Ground 5th / median / 95th: 1.07 / 2.12 /
+  6.77 ft (was -0.93 / 0.42 / 6.10).
+- Walls (height of the top above the ground, typical; 10th to 90th):
+  Example 1 (top 7 ft) 1.95 -> 1.92 ft; 0.70 to 3.25 -> 0.70 to 3.26 ft; 0
+  skipped. Museum Park A (top 12 ft) 8.04 -> 7.96 ft; 6.67 to 9.86 -> 6.61
+  to 9.53 ft; 0 skipped. Museum Park B (top 12 ft) 7.53 -> 7.27 ft; 6.51 to
+  11.80 -> 6.39 to 8.02 ft; 10 points skipped (61 -> 51 used); share below
+  the ground 1.6% -> 2.0% (the Port Blvd bridge deck point remains).
+- Sensitivity (`shore_ground_sensitivity.py`, one setting at a time; the
+  1.0 ft / 100 m run reproduces the build exactly): cutoff 0.5 ft: 4,923
+  skipped, 4,836 values change (36%, median 0.42 ft, 90th 0.90 ft); cutoff
+  1.5 ft: 8,016 skipped, 4,701 change (40%, 0.50 ft, 1.10 ft); search 50 m:
+  7,524 skipped, 279 change (2%, 0.04 ft, 0.35 ft); search 200 m: 5,163
+  skipped, 214 change (2%, 0.04 ft, 0.26 ft). The cutoff moves values; the
+  distance mostly moves how many points are skipped.
+- Audit: 50 stations drawn with seed 234 from all 19,723; screenshots of the
+  tool's satellite basemap with the point marked and no values shown, and a
+  blank CSV, given to the user to label blind. Update 5 Dec 2026 (the user,
+  before labelling): five labels, land / water / wetland (mangrove or marsh
+  edge) / bridge / building. Scoring rule fixed in the audit README and in
+  `score_shore_audit.py` before any label: land is correct if the method
+  gives a value; water, wetland, bridge and building are correct if it gives
+  none (skipped); wetland is scored and reported separately; results
+  overall and north / south of 25.70 deg N, before vs after. Not scored yet.
+- Wall-level sensitivity (5 Dec 2026; per-station values saved by
+  `shore_ground_sensitivity.py`; height of the top above the ground,
+  typical; 10th to 90th, at cutoff 0.5 / 1.0 / 1.5 ft, search 100 m):
+  Example 1 1.92; 0.70 to 3.26 at all three. Museum Park A 7.96 at all
+  three; 90th 9.59 / 9.53 / 9.22. Museum Park B 7.29 / 7.27 / 7.27; 6.39 to
+  8.03 / 8.02 / 8.02; 10 skipped at all three. These urban walls stand on
+  ground well above any cutoff; the countywide sensitivity comes from the
+  low southern coast.
+- Card when a wall's own points are all skipped (5 Dec 2026): the note no
+  longer says "no measuring point"; it says "All N measuring points along
+  this wall were skipped: no clear land within 100 m of the shoreline (open
+  water, or mangrove or marsh below high tide), and no point within 500 m
+  has a ground height. Its height above the ground is not shown. The flood
+  test uses the top only." With a point within 500 m it names the skipped
+  points and gives the nearest value, and the card adds "N points skipped".
+  Checked on the south coast: 25.557, -80.308 (453 ft wall, 7 skipped, none
+  within 500 m) and 25.668, -80.263 (8 skipped, nearest point 1.2 ft).
+- Display only: across all 89 Part 2 parity runs damage, buildings, cost
+  and benefit per dollar are identical before and after; only the ground
+  fields of the 48 seawall runs changed. `examples.json` unchanged.
+- Limitation (no rule, the user's decision): 3DEP keeps some bridge decks
+  (e.g. Port Blvd, 15.6 ft); shown honestly as ground above the top.
+- Evidence: 228 tests (both parity suites, now including skipped, share
+  below and percentiles), lint, build. Python 3.13.11, numpy 2.4.2, pandas
+  3.0.1. Run time: rebuild 118 s.
+- Affects: `build_shore_ground.py`, `export_what_if.py` (write all stations,
+  null = skipped), `module_c_projects.py` (wall_ground), parity fixture,
+  `whatIfParity.test.js`; new `shore_ground_sensitivity.py`,
+  `score_shore_audit.py`; `whatIfExplain.js` (`groundChip`), `whatIfMap.js`.
+  Private files to upload (after the user's OK): `shore_ground.json`,
+  `grid.json`.
+
 ### D-235. 3D buildings view in Flood What-If, with Mapbox building heights
 
 - Date: 6 Dec 2026. Status: Done on branch `whatif-3d-buildings` (from
@@ -6260,3 +6579,79 @@ D-113.
   (c) Google Photorealistic 3D stays parked unless the professor wants it.
 - Affects: `src/admin/viz/whatif/whatIf3d.js` (new), `whatIf3d.test.js`
   (new), `whatIfMap.js`, `whatIfMap.css`.
+
+### D-236. Residents per building from 2020 Census blocks (replaces NSI 2026 population in the What-If tool)
+
+- Date: 6-7 Dec 2026. Status: implemented and validated locally on branch
+  `block-population-2020` (worktree `block-pop`, based on `whatif-grid`
+  `2576e5f`); NOT committed, pushed, exported to tiles, uploaded or deployed
+  (waiting for the user's review). Decided by: **core method approved by
+  Prof. Praharaj on 6 Dec 2026** (2020 Census block population counts used as
+  published, no scaling to 2025/2026, distributed over each block's
+  residential buildings, residents only); implementation refinements by
+  Claude Code under the user's task and amendment (listed below).
+- What happened: the 5 Dec audit (vault M17) found that "Estimated residents"
+  is NSI 2026 nighttime population per NSI record: tract-level pools at the
+  April 2025 level, integer, formula unpublished, per record not per
+  building, with odd institutional values (fd_id 100012699: 1,858 on 16
+  units).
+- Core method (professor-approved): residents of a building = its share of
+  the 2020 Census block population (P.L. 94-171), household population by
+  housing units; residents only.
+- Implementation refinements (Claude Code; see
+  `docs/BLOCK_POPULATION_2020_REPORT.md`):
+  (1) physical building = NSI records at one point (D-218); the building
+  total sits on one carrier record (others 0) plus a `bldg_` copy on every
+  record; (2) block by NSI point in TIGER 2020 polygon (no footprints on
+  disk; 0 unmatched, 0 ambiguous); (3) household = P1 - P5 total, allocated
+  by housing-unit equivalents: NSI `resunits` (99.99% of household
+  residents), else tax roll `NO_RES_UNTS` (single residential component on
+  the parcel), else floor area / calibrated area per unit (same type and size
+  quintile; tract if n >= 10, else within 3 km, else county; 38 records),
+  else footprint; no type default; (4) group quarters by P5 category to
+  compatible records (primary, then secondary NSI type and DOR land use
+  codes), shared by floor area, else to the block's residential buildings
+  (flagged), else unallocated; (5) tax roll `ACT_YR_BLT` (never
+  `EFF_YR_BLT`): 2021+ on a single-building parcel = 0 residents (10,510
+  buildings); 2021+ on a multi-building parcel, 2020, unknown = eligible and
+  flagged; (6) unallocated population kept per block, never moved across
+  blocks or counted as protected; (7) H1 total housing units (DAS invariant)
+  as the primary check, occupied/vacant secondary; nothing rescaled;
+  (8) float64, no rounding before display.
+- Results: P1 2,701,767 = 2,695,852 allocated (household 2,657,601, GQ
+  38,251 of which 6,945 by residential fallback) + 5,915 unallocated
+  (household 5,449, GQ 466) = 99.78% coverage; every block conserves P1
+  (max error 2.3e-13). Building units vs H1: 69% of blocks exact, 89% within
+  2 units, 791 large discrepancies. NSI total was 2,881,572.
+- Tool: card "Estimated residents (2020 Census)" (one decimal below 10),
+  post-2020 note, "Population data unavailable" kept apart from 0; results
+  "estimated residents protected" counts each protected physical building
+  once, allocated residents only, no NSI fallback; tooltip text as given by
+  the user.
+- Scenarios (identical projects): B1 seawall 790 -> 1,063 residents
+  protected (+35%, mostly the once-per-building counting fix); one-home
+  examples E4 2 -> 2.3, E8 4 -> 1.9; area diagnostics single-family +0.1%,
+  dense multifamily +28%, commercial -25%, mixed-use +6%, group quarters
+  -19%.
+- Not changed: flood, depth, damage, value and occupancy calculations;
+  `residents_night` stays NSI in `buildings.parquet` and Module A, and other
+  analyses (baseline risk, typical projects, closed system, inland gap, bay
+  scan) still use NSI (switching them needs a decision).
+- Data: P.L. 94-171 Florida summary file (`fl2020.pl.zip`) and TIGER/Line
+  2020 `tl_2020_12_tabblock20.zip`, downloaded 7 Dec 2026 02:39 UTC with the
+  user's approval (`data/raw/census2020/download_log.json`). The Census API
+  needed a key, which was not requested.
+- Files: new `census_blocks_2020.py`, `build_block_population.py`,
+  `test_block_population.py` (20 tests), `compare_population_scenarios.py`;
+  changed `paths.py`, `build_buildings.py`, `module_a_depth.py`
+  (`--population-only`), `export_what_if.py`, `what_if_grid.py`,
+  `whatIfEngine.js`, `whatIfExplain.js`, `whatIfMap.js`, `whatIfGrid.js`,
+  tests. Private files to regenerate and upload after the user's OK: tiles,
+  dry tiles, manifest, `grid.json`, parity fixture.
+- Open: unallocated blocks with no NSI record (102 blocks, 3,337 people) and
+  with only non-residential records (81 blocks, 1,888) need a decision on
+  block-group reassignment or tax roll eligibility; FIU-type campus GQ
+  placement; vault open question 9 closed: residents only.
+
+- **Update 2026-12-06:** numbered D-236 (first drafted as D-235, which is the 3D buildings view on `main`). What-If tiles and grid regenerated locally after Amey's approval; tiles hold exactly the 2,695,852 allocated residents. Not uploaded, committed or deployed.
+
