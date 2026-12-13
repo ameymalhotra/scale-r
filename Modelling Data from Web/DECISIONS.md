@@ -6506,3 +6506,79 @@ D-113.
   `score_shore_audit.py`; `whatIfExplain.js` (`groundChip`), `whatIfMap.js`.
   Private files to upload (after the user's OK): `shore_ground.json`,
   `grid.json`.
+
+### D-236. Residents per building from 2020 Census blocks (replaces NSI 2026 population in the What-If tool)
+
+- Date: 6-7 Dec 2026. Status: implemented and validated locally on branch
+  `block-population-2020` (worktree `block-pop`, based on `whatif-grid`
+  `2576e5f`); NOT committed, pushed, exported to tiles, uploaded or deployed
+  (waiting for the user's review). Decided by: **core method approved by
+  Prof. Praharaj on 6 Dec 2026** (2020 Census block population counts used as
+  published, no scaling to 2025/2026, distributed over each block's
+  residential buildings, residents only); implementation refinements by
+  Claude Code under the user's task and amendment (listed below).
+- What happened: the 5 Dec audit (vault M17) found that "Estimated residents"
+  is NSI 2026 nighttime population per NSI record: tract-level pools at the
+  April 2025 level, integer, formula unpublished, per record not per
+  building, with odd institutional values (fd_id 100012699: 1,858 on 16
+  units).
+- Core method (professor-approved): residents of a building = its share of
+  the 2020 Census block population (P.L. 94-171), household population by
+  housing units; residents only.
+- Implementation refinements (Claude Code; see
+  `docs/BLOCK_POPULATION_2020_REPORT.md`):
+  (1) physical building = NSI records at one point (D-218); the building
+  total sits on one carrier record (others 0) plus a `bldg_` copy on every
+  record; (2) block by NSI point in TIGER 2020 polygon (no footprints on
+  disk; 0 unmatched, 0 ambiguous); (3) household = P1 - P5 total, allocated
+  by housing-unit equivalents: NSI `resunits` (99.99% of household
+  residents), else tax roll `NO_RES_UNTS` (single residential component on
+  the parcel), else floor area / calibrated area per unit (same type and size
+  quintile; tract if n >= 10, else within 3 km, else county; 38 records),
+  else footprint; no type default; (4) group quarters by P5 category to
+  compatible records (primary, then secondary NSI type and DOR land use
+  codes), shared by floor area, else to the block's residential buildings
+  (flagged), else unallocated; (5) tax roll `ACT_YR_BLT` (never
+  `EFF_YR_BLT`): 2021+ on a single-building parcel = 0 residents (10,510
+  buildings); 2021+ on a multi-building parcel, 2020, unknown = eligible and
+  flagged; (6) unallocated population kept per block, never moved across
+  blocks or counted as protected; (7) H1 total housing units (DAS invariant)
+  as the primary check, occupied/vacant secondary; nothing rescaled;
+  (8) float64, no rounding before display.
+- Results: P1 2,701,767 = 2,695,852 allocated (household 2,657,601, GQ
+  38,251 of which 6,945 by residential fallback) + 5,915 unallocated
+  (household 5,449, GQ 466) = 99.78% coverage; every block conserves P1
+  (max error 2.3e-13). Building units vs H1: 69% of blocks exact, 89% within
+  2 units, 791 large discrepancies. NSI total was 2,881,572.
+- Tool: card "Estimated residents (2020 Census)" (one decimal below 10),
+  post-2020 note, "Population data unavailable" kept apart from 0; results
+  "estimated residents protected" counts each protected physical building
+  once, allocated residents only, no NSI fallback; tooltip text as given by
+  the user.
+- Scenarios (identical projects): B1 seawall 790 -> 1,063 residents
+  protected (+35%, mostly the once-per-building counting fix); one-home
+  examples E4 2 -> 2.3, E8 4 -> 1.9; area diagnostics single-family +0.1%,
+  dense multifamily +28%, commercial -25%, mixed-use +6%, group quarters
+  -19%.
+- Not changed: flood, depth, damage, value and occupancy calculations;
+  `residents_night` stays NSI in `buildings.parquet` and Module A, and other
+  analyses (baseline risk, typical projects, closed system, inland gap, bay
+  scan) still use NSI (switching them needs a decision).
+- Data: P.L. 94-171 Florida summary file (`fl2020.pl.zip`) and TIGER/Line
+  2020 `tl_2020_12_tabblock20.zip`, downloaded 7 Dec 2026 02:39 UTC with the
+  user's approval (`data/raw/census2020/download_log.json`). The Census API
+  needed a key, which was not requested.
+- Files: new `census_blocks_2020.py`, `build_block_population.py`,
+  `test_block_population.py` (20 tests), `compare_population_scenarios.py`;
+  changed `paths.py`, `build_buildings.py`, `module_a_depth.py`
+  (`--population-only`), `export_what_if.py`, `what_if_grid.py`,
+  `whatIfEngine.js`, `whatIfExplain.js`, `whatIfMap.js`, `whatIfGrid.js`,
+  tests. Private files to regenerate and upload after the user's OK: tiles,
+  dry tiles, manifest, `grid.json`, parity fixture.
+- Open: unallocated blocks with no NSI record (102 blocks, 3,337 people) and
+  with only non-residential records (81 blocks, 1,888) need a decision on
+  block-group reassignment or tax roll eligibility; FIU-type campus GQ
+  placement; vault open question 9 closed: residents only.
+
+- **Update 2026-12-06:** numbered D-236 (first drafted as D-235, which is the 3D buildings view on `main`). What-If tiles and grid regenerated locally after Amey's approval; tiles hold exactly the 2,695,852 allocated residents. Not uploaded, committed or deployed.
+

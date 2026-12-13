@@ -31,7 +31,12 @@ scenario):
   case adds 1 ft and the high case subtracts 1 ft, as in Module B);
   occ, found (indexes into the manifest lists), stories (capped at 60), flags
   (bit 0 FEMA 2027 zone VE, bit 1 has a coastal level for the seawall test,
-  bit 2 in the C-8 or C-9 basin), val_struct, val_cont, residents, jv, segment
+  bit 2 in the C-8 or C-9 basin), val_struct, val_cont, jv, segment;
+  population (D-236, 2020 Census blocks, residents only): residents = this record's share, which is the whole
+  physical building's residents on one carrier record and 0 on its other records (so a sum over records counts each
+  building once); bldg_residents = the physical building's residents on every record (cards, residents protected);
+  bldg_res_gq = of which group quarters; res_flag = population flag code (manifest "population"); residents are NaN
+  where no estimate exists ("unavailable", never shown as 0). NSI residents are not exported (no silent fallback).
   (0 none, 1 single-family, 2 condo);
   for each storm (10%, 4%, 2%, 1%, 0.2%): wc (coastal level used for damage),
   wo (rainfall, canal or map level), ww (highest coastal level of all coastal
@@ -60,6 +65,27 @@ TILE_M = 2000.0
 TO_LL = Transformer.from_crs("EPSG:26917", "EPSG:4326", always_xy=True)
 SEGS = {"001": 1, "004": 2}
 P = None
+# population flag codes written to res_flag (D-236); order is the code
+POP_FLAGS = ["zero_not_residential", "allocated", "allocated_incl_gq_fallback", "zero_built_after_2020",
+             "zero_block_no_population", "zero_block_population_elsewhere", "unavailable_no_weight", "unavailable_no_block"]
+
+
+def population_columns(A, i=None):
+    """Population columns for a tile or dry tile (float32 keeps about 7 significant digits; no rounding)."""
+    sel = (lambda v: v) if i is None else (lambda v: v[i])
+    flag = A.population_allocation_flag.map({f: k for k, f in enumerate(POP_FLAGS)})
+    assert flag.notna().all(), "unknown population flag"
+    return [("residents", np.asarray(sel(A.residents_block2020.to_numpy(float)), np.float32)),
+            ("bldg_residents", np.asarray(sel(A.bldg_residents_block2020.to_numpy(float)), np.float32)),
+            ("bldg_res_gq", np.asarray(sel(A.bldg_residents_gq_2020.to_numpy(float)), np.float32)),
+            ("res_flag", np.asarray(sel(flag.to_numpy()), np.uint8))]
+
+
+def check_building_wet(A, wet):
+    """All records of one physical building share one point, so they must be all wet or all dry; otherwise the
+    building's residents (on one carrier record) could land in the wrong tile set."""
+    m = pd.Series(wet).groupby(A.physical_building_id.to_numpy()).nunique()
+    assert (m == 1).all(), f"{int((m > 1).sum())} physical buildings are split between wet and dry records"
 
 
 def pack(cols, n, origin):
@@ -121,8 +147,10 @@ def build():
     has_coastal = np.zeros(len(A), bool)
     for name in mb.COASTAL:
         has_coastal |= A[f"wse_{name}_p002"].notna().to_numpy()
+    check_building_wet(A, wet)
     k = np.flatnonzero(wet)
-    dry = A.loc[~wet, ["fd_id", "lon", "lat", "x_utm", "y_utm", "occtype", "sqft", "residents_night", "ground_elev_ft_navd88"]].reset_index(drop=True)
+    dry = A.loc[~wet, ["fd_id", "lon", "lat", "x_utm", "y_utm", "occtype", "sqft", "ground_elev_ft_navd88", "residents_block2020",
+                       "bldg_residents_block2020", "bldg_residents_gq_2020", "population_allocation_flag"]].reset_index(drop=True)
     P.log(f"buildings: {len(A)}; wet in at least one storm: {len(k)}")
     A, B = A.iloc[k].reset_index(drop=True), B.iloc[k].reset_index(drop=True)
     wc, wo, ww = ({e: d[e][k] for e in mb.EVENTS} for d in (wc, wo, ww))
@@ -161,7 +189,7 @@ def build():
                 ("found", A.found_type.map({o: j for j, o in enumerate(founds)}).to_numpy()[i].astype(np.uint8)),
                 ("stories", A.stories.to_numpy()[i].astype(np.uint8)), ("flags", flags[i]),
                 ("val_struct", f32(A.val_struct.to_numpy()[i])), ("val_cont", f32(A.val_cont.to_numpy()[i])),
-                ("residents", f32(A.residents_night.to_numpy()[i])), ("jv", f32(jv[i])), ("segment", seg[i]),
+                *population_columns(A, i), ("jv", f32(jv[i])), ("segment", seg[i]),
                 ("sqft", f32(A.sqft.to_numpy()[i])),
                 ("inner_water", f32(A.fd_id.map(IW).to_numpy()[i])),   # nearest canal, creek or inner waterway, m (D-202)
                 # explanation layer (D-204): nearest inner water point and its name, year built
@@ -200,7 +228,7 @@ def build():
         i = np.asarray(idx)
         buf = pack([("fd_id", dry.fd_id.to_numpy()[i].astype(np.int32)), ("lon", f32(dry.lon.to_numpy()[i])), ("lat", f32(dry.lat.to_numpy()[i])),
                     ("res1", dry.occtype.str.startswith("RES1").to_numpy()[i].astype(np.uint8)), ("sqft", f32(dry.sqft.to_numpy()[i])),
-                    ("residents", f32(dry.residents_night.to_numpy()[i])), ("ground", f32(dry.ground_elev_ft_navd88.to_numpy()[i]))],
+                    *population_columns(dry, i), ("ground", f32(dry.ground_elev_ft_navd88.to_numpy()[i]))],
                    len(i), [tx * TILE_M, ty * TILE_M])
         gz = gzip.compress(buf, 6)
         (OUT / "dry" / f"{tx}_{ty}.bin.gz").write_bytes(gz)
@@ -318,6 +346,9 @@ def main():
            "range": {"ffe_shift_estimated_ft": mb.CONFIG["range"]["ffe_shift_estimated_ft"], "curve_band": mb.CONFIG["range"]["curve_band"],
                      "whole_building_high": mb.CONFIG["range"]["whole_building_high"], "floor_height_ft": 10.0},
            "seawall": mb.CONFIG["projects"]["seawall"],
+           "population": {"decision": "D-236", "source": "2020 Census P.L. 94-171 block P1 and P5, apportioned to buildings by housing-unit "
+                          "equivalents (household) and group-quarters type (group quarters); residents only, 2020 counts not scaled",
+                          "flags": POP_FLAGS, "unavailable_flags": [f for f in POP_FLAGS if f.startswith("unavailable")]},
            "lists": {"occtype": occs, "found_type": founds, "segment": ["none", "single_family", "condo"], "water_name": water_names},
            "property_value_published_miami": {s: {"beta_per_rate_unit": v["beta_miami"]} for s, v in pub.items()},
            "files": {"curves": "curves.json", "overview": "overview.bin.gz", "shoreline": "shoreline.geojson",

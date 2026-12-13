@@ -423,7 +423,7 @@ function finish(res) {
 
 function emptyResult() {
   return {
-    buildingsAffected: 0, buildingsProtected: 0, residentsProtected: 0,
+    buildingsAffected: 0, buildingsProtected: 0, residentsProtected: 0, residentsUnavailable: 0,
     recordsAffected: 0, recordsProtected: 0, bAffected: new Set(), bProtected: new Set(),
     before: { low: 0, mid: 0, high: 0 }, avoided: { low: 0, mid: 0, high: 0 },
     valueChangePublished: 0, valueBasePublished: 0, perBuilding: [],
@@ -455,8 +455,13 @@ function accumulate(res, tile, rows, ctx, opt, keepPer, key) {
     const red = base.mid[r] - scen.mid[r];
     if (red > 0) {
       res.recordsProtected += 1;
-      res.bProtected.add(b);   // a building is protected if any of its records has damage avoided > 0 (D-218)
-      res.residentsProtected += c.residents[i];
+      if (!res.bProtected.has(b)) {   // a building is protected if any of its records has damage avoided > 0 (D-218)
+        res.bProtected.add(b);
+        // residents of the whole physical building, counted once (D-236: 2020 Census blocks, spatially allocated
+        // residents only). No estimate (NaN, or tiles without the column) is counted apart, never as NSI or 0.
+        const v = c.bldg_residents ? c.bldg_residents[i] : NaN;
+        if (Number.isFinite(v)) res.residentsProtected += v; else res.residentsUnavailable += 1;
+      }
       protectedRows.push(i);
     }
     const beta = segBeta[c.segment[i]];

@@ -61,6 +61,11 @@ FIS_2027_VOL1_PDF = FIRM_2027_DIR / "12086CV001B.pdf"
 # Millage rates (prompt 28 Part 1, D-164): Property Appraiser 2026 adopted chart and DOR 2025 adopted file
 MILLAGE_DIR = RAW / "millage"
 TRACT_2024_ZIP = BOUNDARY_DIR / "tl_2024_12_tract.zip"
+# 2020 Census block controls for resident population (D-236): P.L. 94-171 Florida summary file and TIGER/Line 2020 blocks
+CENSUS2020_DIR = RAW / "census2020"
+CENSUS2020_PL_ZIP = CENSUS2020_DIR / "pl94171" / "fl2020.pl.zip"
+CENSUS2020_TIGER_ZIP = CENSUS2020_DIR / "tiger" / "tl_2020_12_tabblock20.zip"
+CENSUS2020_DOWNLOAD_LOG = CENSUS2020_DIR / "download_log.json"
 # kept outside this folder because website and repo-root scripts use them
 NRI_CSV = REPO / "fema_miami_dade_dec_2025.csv"
 LST_TIF = REPO / "output" / "lst" / "lst_composite_f.tif"
@@ -102,6 +107,8 @@ MODULE_D_SALES_PARQUET = BENEFIT_DIR / "module_d_sales.parquet"    # Module D sa
 MODULE_D_COEF_PARQUET = BENEFIT_DIR / "module_d_coefficients.parquet"   # stored local flood coefficients per building
 FEMA2027_ZONES_PARQUET = BENEFIT_DIR / "fema2027_zones.parquet"    # 2027 flood zone per building (D-170)
 MODULE_A_PARQUET = BENEFIT_DIR / "module_a_depth.parquet"         # spec Module A output
+BLOCK_POP_BUILDINGS_PARQUET = BENEFIT_DIR / "block_population_buildings.parquet"   # residents per NSI record, 2020 blocks (D-236)
+BLOCK_POP_AUDIT_PARQUET = BENEFIT_DIR / "block_population_audit.parquet"           # one row per 2020 block: controls, allocated, unallocated (D-236)
 INNER_WATER_PARQUET = BENEFIT_DIR / "inner_water_distance.parquet"      # nearest canal, creek or inner waterway (D-202)
 MODULE_B_PARQUET = BENEFIT_DIR / "module_b_eyd.parquet"           # spec Module B output
 COMMUNITY_STATUS_JSON = FEMA_RAW_DIR / "community_status" / "csb_miami_dade.json"   # D-168
@@ -121,6 +128,7 @@ OUT_IMPACT = OUTPUTS / "impact"
 OUT_BENEFIT = OUTPUTS / "benefit"
 ADMIN_DATA_DIR = OUTPUTS / "admin_data"          # private admin data staging, git-ignored (D-095 plan)
 ADMIN_WHAT_IF_DIR = ADMIN_DATA_DIR / "what_if"    # Flood What-If browser export (D-199)
+OUT_BLOCK_POP = OUTPUTS / "block_population"      # reports and checks for the 2020 block apportionment (D-236)
 ADMIN_SCENARIO_DIR = ADMIN_DATA_DIR / "scenario"  # admin Scenario view data (D-094, D-095)
 
 # reports written by scripts

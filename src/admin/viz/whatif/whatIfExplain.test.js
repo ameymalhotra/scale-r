@@ -84,7 +84,7 @@ describe('buildings with no ground height', () => {
     expect(h).not.toContain('Stays dry');
   });
   it('keeps the dry wording when there is a ground', () => {
-    expect(dryHtml({ res1: 1, sqft: 0, residents: 3, ground: 7.5 }, fmt)).toBe('<b>Stays dry in all five storms</b><br>Single-family home<br>About 3 residents');
+    expect(dryHtml({ res1: 1, sqft: 0, residents: 3, gq: 0, flag: 'allocated', ground: 7.5 }, fmt)).toBe('<b>Stays dry in all five storms</b><br>Single-family home<br>Estimated residents (2020 Census): 3');
   });
 });
 

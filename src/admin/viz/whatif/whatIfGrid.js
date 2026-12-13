@@ -103,7 +103,7 @@ export function cellsFromTiles(tiles, dryTiles, cellM, few) {
       r.bset.add(b); r.fset.add(b);
       const w = Math.max(Number.isNaN(c.wc_p01[i]) ? -Infinity : c.wc_p01[i], Number.isNaN(c.wo_p01[i]) ? -Infinity : c.wo_p01[i]);
       if (w > c.ground[i]) r.b100set.add(b);
-      r.flood_r += 1; r.residents += c.residents[i];
+      r.flood_r += 1; if (Number.isFinite(c.residents[i])) r.residents += c.residents[i];   // carrier record holds the building (D-236)
       r.eyd_low += c.eyd_low[i]; r.eyd_mid += c.eyd_mid[i]; r.eyd_high += c.eyd_high[i];
     }
   }

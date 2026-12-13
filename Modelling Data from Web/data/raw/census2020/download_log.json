@@ -1,0 +1,21 @@
+{
+  "decision": "D-235",
+  "approved_by": "Amey (task prompt, 2026-12-06): P.L. 94-171 P1, H1, P5 for Miami-Dade; TIGER/Line 2020 tl_2020_12_tabblock20",
+  "note": "The Census Data API (api.census.gov/data/2020/dec/pl) now refuses requests without a key (HTTP 302 to missing_key.html, 2026-12-07 02:39 UTC); no key was requested. The same product was taken from the official P.L. 94-171 legacy summary file for Florida and filtered to county 086 in census_blocks_2020.py.",
+  "files": [
+    {"dataset": "2020 Census Redistricting Data (Public Law 94-171) Summary File, Florida", "publisher": "U.S. Census Bureau",
+     "product_version": "P.L. 94-171 legacy format summary file (geoheader + 3 segments)", "data_year": 2020, "release": "2021 (server last-modified 2021-08-12 17:18:21 GMT)",
+     "url": "https://www2.census.gov/programs-surveys/decennial/2020/data/01-Redistricting_File--PL_94-171/Florida/fl2020.pl.zip",
+     "downloaded_utc": "2026-12-07T02:39:46Z", "file": "pl94171/fl2020.pl.zip", "bytes": 65962055,
+     "sha256": "fdcc98180f634b69c40ed1d71a63fe00fdda4cda3e35fbaa6382336501f4b0cf",
+     "tables": "P1 (P0010001 total population), H1 (H0010001-H0010003 housing units, occupied, vacant), P5 (P0050001-P0050010 group quarters population by major type); block summary level 750, county 086",
+     "extracted": "pl94171/extract/ (flgeo2020.pl, fl000012020.pl, fl000022020.pl, fl000032020.pl)", "licence": "public domain (U.S. Government work)"},
+    {"dataset": "TIGER/Line Shapefiles 2020, tabulation blocks (2020), Florida", "publisher": "U.S. Census Bureau",
+     "product_version": "TIGER/Line 2020, TABBLOCK20", "data_year": 2020, "release": "server last-modified 2023-01-06 21:45:46 GMT",
+     "url": "https://www2.census.gov/geo/tiger/TIGER2020/TABBLOCK20/tl_2020_12_tabblock20.zip",
+     "downloaded_utc": "2026-12-07T02:39:49Z", "file": "tiger/tl_2020_12_tabblock20.zip", "bytes": 353358123,
+     "sha256": "ce5d7a02e47df17dadfa9c889edb6d35a89dfb520b8669bc4d302c2c0e100418",
+     "same_as": "data/raw/boundaries/tl_2020_12_tabblock20.zip (identical sha256; earlier copy, provenance not logged)",
+     "filter": "COUNTYFP20 = '086'", "licence": "public domain (U.S. Government work)"}
+  ]
+}

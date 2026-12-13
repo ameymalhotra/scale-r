@@ -13,7 +13,8 @@ Per cell:
   buildings        physical buildings of any kind (wet or dry), the denominator of the 100-year share
   flood_b          flooding buildings: water above the ground in at least one of the five storms
   flood_r          the same as use records (D-218), for the parity check
-  residents        night-time residents in the flooding records (NSI residents_night)
+  residents        estimated residents (2020 Census blocks, D-236) in the flooding buildings; each building once
+                   (carrier record); buildings with no estimate add nothing
   eyd_low/mid/high expected yearly damage today, sum over records ($, Module B)
   b100             buildings with water above the ground in the 100-year (1%) storm
   few              1 when flood_b is 1 to FEW_MIN - 1: no colour and no numbers in the tool (privacy, see the methodology note)
@@ -59,7 +60,7 @@ def load():
             wet100 = w > ground
     return pd.DataFrame({
         "x": A.x_utm.to_numpy(float), "y": A.y_utm.to_numpy(float), "wet": wet, "wet100": wet100,
-        "res": A.residents_night.to_numpy(float),
+        "res": A.residents_block2020.fillna(0.0).to_numpy(float),   # D-236; NaN = no estimate, adds nothing
         "ng": A.ground_elev_ft_navd88.isna().to_numpy(),   # no ground height: not modelled (D-233)
         "eyd_low": B.eyd_low.to_numpy(float), "eyd_mid": B.eyd_mid.to_numpy(float), "eyd_high": B.eyd_high.to_numpy(float)})
 
@@ -157,7 +158,7 @@ def write(D, size):
                      "buildings": int(r.buildings), "no_ground": int(r.no_ground), "flood_b": int(r.flood_b), "flood_r": int(r.flood_r), "b100": int(r.b100),
                      "residents": round(float(r.residents), 1), "eyd_low": round(float(r.eyd_low), 2),
                      "eyd_mid": round(float(r.eyd_mid), 2), "eyd_high": round(float(r.eyd_high), 2)})
-    doc = {"decision": "D-229, D-231, D-233", "cell_m": size, "crs": "EPSG:26917", "few_min": FEW_MIN, "breaks": breaks(G), "summary": summary(G, size), "cells": rows}
+    doc = {"decision": "D-229, D-231, D-233, D-236", "cell_m": size, "crs": "EPSG:26917", "few_min": FEW_MIN, "breaks": breaks(G), "summary": summary(G, size), "cells": rows}
     (OUT / "grid.json").write_text(json.dumps(doc, separators=(",", ":")))
     print(json.dumps({"breaks": doc["breaks"], **doc["summary"]}, indent=1)); print(OUT / "grid.json", round((OUT / "grid.json").stat().st_size / 1e6, 2), "MB")
 

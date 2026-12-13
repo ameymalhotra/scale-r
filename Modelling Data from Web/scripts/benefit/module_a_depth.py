@@ -53,6 +53,24 @@ KEEP = ["fd_id", "bid", "GEOID_tract", "GEOID_bg", "lon", "lat", "occtype", "fou
 
 
 ANCHOR_KIND = {}
+# resident population from 2020 Census blocks (D-236), joined by fd_id from build_block_population.py. residents_night
+# stays the NSI 2026 value (other analyses use it); residents_nsi is the same value under its D-236 name.
+POP_COLS = ["physical_building_id", "census_block_geoid_2020", "residents_nsi", "residents_block2020", "residents_household_2020",
+            "residents_gq_2020", "residents_gq_fallback_2020", "bldg_residents_block2020", "bldg_residents_household_2020",
+            "bldg_residents_gq_2020", "population_carrier", "housing_units", "population_weight", "population_weight_method",
+            "population_allocation_flag", "year_built", "year_built_flag"]
+
+
+def add_population(A):
+    """Join the 2020 block population (D-236). Fails if the file is missing or does not cover every record: the
+    tool must not fall back to NSI population silently."""
+    if not paths.BLOCK_POP_BUILDINGS_PARQUET.exists():
+        raise SystemExit(f"missing {paths.BLOCK_POP_BUILDINGS_PARQUET.name}: run build_block_population.py first (D-236)")
+    P = pd.read_parquet(paths.BLOCK_POP_BUILDINGS_PARQUET, columns=["fd_id"] + POP_COLS).rename(columns={"year_built": "year_built_act"})
+    A = A.drop(columns=[c for c in POP_COLS + ["year_built_act"] if c in A.columns]).merge(P, on="fd_id", how="left", validate="one_to_one")
+    assert A.physical_building_id.notna().all(), "block population does not cover every Module A record"
+    assert (A.residents_nsi.to_numpy() == A.residents_night.to_numpy()).all(), "residents_nsi must equal the NSI residents_night"
+    return A
 
 
 def source_levels(name, cfg, b, pts, z):
@@ -179,6 +197,7 @@ def main():
                     v = np.where(wide, A[f"wse_{name}_uncapped_{ev}"].to_numpy(float), v) + s
                 w = np.fmax(w, np.nan_to_num(v, nan=-np.inf))
             A[f"depth_{ev}_slr{s}"] = np.clip(w - ffe, 0, None).astype(np.float32)
+    A = add_population(A)
     A.to_parquet(paths.MODULE_A_PARQUET, index=False)
 
     dep = A[[f"depth_{ev}_slr0" for ev in EVENTS]]
@@ -195,5 +214,16 @@ def main():
     print(json.dumps(S, indent=1))
 
 
+def population_only():
+    """Swap only the population columns into an existing module_a_depth.parquet (no water level or depth change)."""
+    A = pd.read_parquet(paths.MODULE_A_PARQUET)
+    before = A.drop(columns=[c for c in POP_COLS + ["year_built_act"] if c in A.columns])
+    A = add_population(A)
+    for c in before.columns:   # every flood, depth and building column is unchanged
+        assert before[c].equals(A[c]), c
+    A.to_parquet(paths.MODULE_A_PARQUET, index=False)
+    print(f"population columns joined to {len(A):,} Module A records ({len(POP_COLS)} columns, D-236)")
+
+
 if __name__ == "__main__":
-    main()
+    population_only() if "--population-only" in sys.argv else main()

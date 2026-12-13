@@ -354,7 +354,9 @@ def main():
     sq = b.groupby("parcel_geo_id").sqft.transform("sum")
     b["parcel_share"] = np.where(b.parcel_geo_id.notna(), b.sqft / sq.replace(0, np.nan), np.nan)
     b["jv_alloc"] = b.jv_parcel * b.parcel_share
-    b["residents_night"] = b.pop2amu65 + b.pop2amo65
+    b["residents_night"] = b.pop2amu65 + b.pop2amo65   # NSI 2026 nighttime population, kept unchanged (D-130)
+    b["residents_nsi"] = b.residents_night               # same value under its D-236 name; the What-If tool now uses
+    #                                                       2020 block residents from build_block_population.py (D-236)
     b["residents_day"] = b.pop2pmu65 + b.pop2pmo65
     b["nsi_cbfips_bg_matches"] = b.cbfips.str[:12] == b.GEOID_bg
 

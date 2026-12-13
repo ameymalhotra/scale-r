@@ -4,7 +4,7 @@ import {
   SETTINGS, benefitPerDollar, buildingId, elevate, explainBuilding, groundAboveTop, makeContext, picksForIds, pointLineDist, seawallReasons,
   seawallTileKeys, snapToShore, tilesForBox, toUtm17, topHomes, wallBetween, wallGround,
 } from './whatIfEngine.js';
-import { REASON_STYLE, buildingType, cardHtml, dryHtml, facts, groundChip, heightHtml, moneyShort, nearestWater, noGround, reasonSentence, shortSentence } from './whatIfExplain.js';
+import { REASON_STYLE, RESIDENTS_TOOLTIP, buildingType, cardHtml, dryHtml, facts, groundChip, heightHtml, moneyShort, nearestWater, noGround, reasonSentence, residentFlag, shortSentence } from './whatIfExplain.js';
 import { loadJson, tileStore } from './whatIfData.js';
 import { markerList, projectsAfterExamples, setAside, tabChange } from './whatIfTabs.js';
 import { createTour } from './whatIfTour.js';
@@ -635,7 +635,7 @@ export function mount() {
       ${areaLine}
       <div class="three">
         <div><span class="n">${fmt(r.buildingsProtected)}</span><span class="l">buildings protected</span></div>
-        <div><span class="n">${fmt(r.residentsProtected)}</span><span class="l">residents protected</span></div>
+        <div title="${esc(RESIDENTS_TOOLTIP)}"><span class="n">${fmt(r.residentsProtected)}</span><span class="l">estimated residents protected${r.residentsUnavailable ? ` <span class="muted">(${fmt(r.residentsUnavailable)} ${r.residentsUnavailable === 1 ? 'building' : 'buildings'} without data)</span>` : ''}</span></div>
         <div class="bcr ${good ? 'good' : 'poor'}"><span class="n">${ratio(b7)}</span><span class="l">back per $1</span><span class="badge">${good ? 'Pays back' : 'Does not pay back'}</span></div>
       </div>
       <div class="costrow">${editingCost
@@ -889,7 +889,7 @@ export function mount() {
     card.uses = js.map((j) => {
       const e = explainBuilding(t, j, ctx, opts);
       const after = raised && !raised(j) ? e.eydBefore : e.eydAfter;
-      return { label: buildingType(man.lists.occtype[t.cols.occ[j]]), code: man.lists.occtype[t.cols.occ[j]], before: e.eydBefore, after };
+      return { label: buildingType(man.lists.occtype[t.cols.occ[j]]), code: man.lists.occtype[t.cols.occ[j]], id: t.cols.fd_id[j], before: e.eydBefore, after };
     });
     card.total = { before: card.uses.reduce((a, u) => a + u.before, 0), after: card.uses.reduce((a, u) => a + u.after, 0) };
     card.title = `Building with ${js.length} uses`;
@@ -964,7 +964,8 @@ export function mount() {
 
   function showDry(f, lngLat) {
     const c = dryStore.tiles.get(f.properties.dk).cols; const i = f.properties.i;
-    const html = dryHtml({ res1: c.res1[i], sqft: c.sqft[i], residents: c.residents[i], ground: c.ground[i] }, fmt);   // D-233
+    const html = dryHtml({ res1: c.res1[i], sqft: c.sqft[i], residents: c.bldg_residents?.[i], gq: c.bldg_res_gq?.[i],
+      flag: residentFlag(c, i, man), ground: c.ground[i] }, fmt);   // D-233, D-236
     popup.remove();
     infoPopup.setLngLat(lngLat).setHTML(html).addTo(map);
   }

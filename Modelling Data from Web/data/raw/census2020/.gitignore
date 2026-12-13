@@ -1,0 +1,4 @@
+# Census downloads are large public files: keep them local (D-235). Only the download log is versioned.
+*
+!.gitignore
+!download_log.json
