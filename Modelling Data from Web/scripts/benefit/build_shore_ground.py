@@ -140,8 +140,9 @@ def sample(e, n):
     return out, ok
 
 
-def sample_noaa(e, n):
-    """NOAA 3 m DEM cell under each point (UTM in), metres NAVD88; NaN where empty or flagged as water."""
+def sample_noaa(e, n, water_ft=WATER_FT):
+    """NOAA 3 m DEM cell under each point (UTM in), metres NAVD88; NaN where empty or flagged as water, and (unless
+    water_ft is None) at or below water_ft ft NAVD88. The sensitivity runs pass None and apply their own cutoff."""
     lon, lat = Transformer.from_crs("EPSG:26917", "EPSG:4269", always_xy=True).transform(e, n)
     url = "/vsicurl/" + paths.NOAA_DEM_URL
     with rasterio.Env(**ENV), rasterio.open(url) as r:
@@ -161,7 +162,9 @@ def sample_noaa(e, n):
                 with rasterio.Env(**ENV), rasterio.open(url) as r:
                     a = r.read(1, window=Window(tc * bx, tr * by, bx, by), boundless=True, fill_value=nod).astype(float)
                 v = a[rows[idx] - tr * by, cols[idx] - tc * bx]
-                v[(v == nod) | (v < NOAA_WATER) | (v <= WATER_FT * FT)] = np.nan   # water-like too (D-234)
+                v[(v == nod) | (v < NOAA_WATER)] = np.nan
+                if water_ft is not None:
+                    v[v <= water_ft * FT] = np.nan   # water-like too (D-234)
                 return idx, v
             except Exception:
                 if attempt == 4:

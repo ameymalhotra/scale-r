@@ -107,3 +107,17 @@ describe('wall with no usable measuring points', () => {
     expect(groundChip({ how: 'between_wall_ends' })).toBeNull();
   });
 });
+
+describe('measuring point hover (PR #15 review)', () => {
+  it('shows the ground height of a measured point', async () => {
+    const { measuringPointText } = await import('./whatIfExplain.js');
+    expect(measuringPointText({ g: 3.24, skipped: false })).toBe('Measuring point: ground <b>3.2 ft</b> NAVD88');
+    expect(measuringPointText({ g: 0, skipped: false })).toBe('Measuring point: ground <b>0.0 ft</b> NAVD88');
+  });
+  it('says a skipped point was skipped instead of showing 0 or NaN', async () => {
+    const { measuringPointText } = await import('./whatIfExplain.js');
+    for (const p of [{ g: -999, skipped: true }, { g: -999, skipped: 'true' }, { g: null }, {}]) {
+      expect(measuringPointText(p)).toMatch(/^Measuring point skipped: no clear land within 100 m/);
+    }
+  });
+});

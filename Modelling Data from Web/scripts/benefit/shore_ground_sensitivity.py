@@ -123,7 +123,7 @@ def main():
     miss_pts = np.zeros((2, len(OFFSETS), n), bool); miss_pts[:, :, outside] = True
     noaa = np.full(2 * len(OFFSETS) * n, np.nan)
     flat = miss_pts.reshape(-1)
-    noaa[flat] = sample_noaa(E[flat], N[flat]) / FT
+    noaa[flat] = sample_noaa(E[flat], N[flat], water_ft=None) / FT   # no cutoff here: each run applies its own (PR #15 review)
     noaa[noaa < NOAA_WATER / FT] = np.nan
     noaa = noaa.reshape(2, len(OFFSETS), n)
     res = {}

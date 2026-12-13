@@ -4,7 +4,7 @@ import {
   SETTINGS, benefitPerDollar, buildingId, elevate, explainBuilding, groundAboveTop, makeContext, picksForIds, pointLineDist, seawallReasons,
   seawallTileKeys, snapToShore, tilesForBox, toUtm17, topHomes, wallBetween, wallGround,
 } from './whatIfEngine.js';
-import { REASON_STYLE, RESIDENTS_TOOLTIP, buildingType, cardHtml, dryHtml, facts, groundChip, heightHtml, moneyShort, nearestWater, noGround, reasonSentence, residentFlag, shortSentence } from './whatIfExplain.js';
+import { REASON_STYLE, RESIDENTS_TOOLTIP, buildingType, cardHtml, dryHtml, facts, groundChip, heightHtml, measuringPointText, moneyShort, nearestWater, noGround, reasonSentence, residentFlag, shortSentence } from './whatIfExplain.js';
 import { loadJson, tileStore } from './whatIfData.js';
 import { markerList, projectsAfterExamples, setAside, tabChange } from './whatIfTabs.js';
 import { createTour } from './whatIfTour.js';
@@ -224,7 +224,7 @@ export function mount() {
     map.addSource('wi-shore', { type: 'geojson', data: geo.shore });
     // measuring points (D-227): ground read from USGS lidar every 20 m along the shoreline, off by default
     map.addSource('wi-mpoints', { type: 'geojson', data: { type: 'FeatureCollection', features: shoreGround.lon.map((lo, i) => (
-      { type: 'Feature', properties: { g: shoreGround.ground[i] }, geometry: { type: 'Point', coordinates: [lo, shoreGround.lat[i]] } })) } });
+      { type: 'Feature', properties: { g: shoreGround.ground[i] ?? -999, skipped: shoreGround.ground[i] == null }, geometry: { type: 'Point', coordinates: [lo, shoreGround.lat[i]] } })) } });
     map.addSource('wi-basins', { type: 'geojson', data: basins });
     // one label per basin, at the middle of its largest part (polygon labels would repeat on every map tile)
     const labelPts = new Map();
@@ -260,7 +260,7 @@ export function mount() {
     map.addLayer({ id: 'wi-shore', type: 'line', source: 'wi-shore', minzoom: 10, paint: { 'line-color': '#2f6db5', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 15, 2.5], 'line-opacity': 0.85 } });
     map.addLayer({ id: 'wi-mpoints', type: 'circle', source: 'wi-mpoints', minzoom: 12, layout: { visibility: 'none' },
       paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2, 16, 4.5], 'circle-stroke-color': '#fff', 'circle-stroke-width': 0.8,
-        'circle-color': ['interpolate', ['linear'], ['get', 'g'], -2, '#2c7bb6', 0, '#abd9e9', 2, '#ffffbf', 4, '#fdae61', 7, '#d7191c'] } });
+        'circle-color': ['case', ['get', 'skipped'], '#9aa3ab', ['interpolate', ['linear'], ['get', 'g'], -2, '#2c7bb6', 0, '#abd9e9', 2, '#ffffbf', 4, '#fdae61', 7, '#d7191c']] } });
     // buildings the model expects water never to reach: faint hollow dots, shown by default so areas with no flooding
     // do not look empty (D-231; under "Show why" only before)
     map.addLayer({ id: 'wi-dry', type: 'circle', source: 'wi-dry', minzoom: FADE_ZOOM,
@@ -1115,7 +1115,7 @@ export function mount() {
   }
   map.on('mousemove', 'wi-mpoints', (e) => {
     if (drag) return;
-    popup.setLngLat(e.lngLat).setHTML(`Measuring point: ground <b>${Number(e.features[0].properties.g).toFixed(1)} ft</b> NAVD88`).addTo(map);
+    popup.setLngLat(e.lngLat).setHTML(measuringPointText(e.features[0].properties)).addTo(map);
   });
   map.on('mouseleave', 'wi-mpoints', () => popup.remove());
   map.on('mousemove', 'wi-buildings', (e) => {

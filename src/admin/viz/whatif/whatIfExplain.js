@@ -213,6 +213,18 @@ export function nsiIdsHtml(uses) {
 const attr = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 
 /**
+ * Hover text for a shoreline measuring point (D-234). A skipped point (no clear land within 100 m) has no ground
+ * height and says why, instead of showing a made-up value (PR #15 review).
+ */
+export function measuringPointText(props) {
+  const g = Number(props?.g);
+  if (props?.g == null || props?.skipped === true || props?.skipped === 'true' || !Number.isFinite(g) || g <= -999) {
+    return 'Measuring point skipped: no clear land within 100 m of the shoreline here (open water, or mangrove or marsh below high tide).';
+  }
+  return `Measuring point: ground <b>${g.toFixed(1)} ft</b> NAVD88`;
+}
+
+/**
  * Height of a seawall's top above the ground, from the measuring points between its ends (D-227, D-232):
  * the typical (median) height with the 10th to 90th percentile, lowest and highest on hover, the share of the wall
  * where the top is above the ground and where the ground is already as high or higher, and any points skipped.

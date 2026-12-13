@@ -52,7 +52,12 @@ def main():
     bad = lab[~lab.label.isin(LABELS)]
     if len(bad):
         raise SystemExit(f"unknown or empty labels: {bad.to_dict('records')}")
-    df = pts.merge(lab, on="point_id", validate="one_to_one")
+    ids_pts, ids_lab = set(pts.point_id.astype(str)), set(lab.point_id.astype(str))
+    dup = lab.point_id[lab.point_id.duplicated()].tolist()
+    if ids_pts != ids_lab or dup:   # PR #15 review: a missing or mistyped id must not silently shrink the sample
+        raise SystemExit(f"labels do not match the {len(ids_pts)} sampled points: missing {sorted(ids_pts - ids_lab)}, "
+                         f"unknown {sorted(ids_lab - ids_pts)}, duplicated {dup}")
+    df = pts.assign(point_id=pts.point_id.astype(str)).merge(lab, on="point_id", validate="one_to_one")
     before = pd.read_parquet(paths.BENEFIT_DIR / "shore_ground_3dep_before_d234.parquet").ground_ft_navd88.to_numpy(float)
     after = pd.read_parquet(paths.SHORE_GROUND_PARQUET).ground_ft_navd88.to_numpy(float)
     df["before_value"] = np.isfinite(before[df.station])

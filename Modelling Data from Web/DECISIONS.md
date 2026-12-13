@@ -6412,9 +6412,9 @@ D-113.
 
 ### D-234. Shoreline ground rebuilt: water cutoff 1 ft NAVD88, 3 x 3 median, points without land skipped
 
-- Date: 3 Dec 2026. Status: Done on branch `whatif-grid` (PR #13), not
-  pushed; `shore_ground.json` NOT uploaded (waiting for the user, after the
-  blind audit). Decided by: the user (D-232 follow-up: variants a + b + c,
+- Date: 3 Dec 2026. Status: **live since 13 Dec 2026** (reached `main` with
+  PR #15, merge `4a030f8`; `shore_ground.json` and `grid.json` uploaded to
+  `admin-data`), WITHOUT the planned blind audit (see the update below). Decided by: the user (D-232 follow-up: variants a + b + c,
   no bridge spike rule); method details by Claude Code.
 - What happened: the D-232 study showed that 3DEP stores open water as a
   flat surface at about 0.2 ft NAVD88 (hydro-flattening), so the measuring
@@ -6474,7 +6474,8 @@ D-113.
   `score_shore_audit.py` before any label: land is correct if the method
   gives a value; water, wetland, bridge and building are correct if it gives
   none (skipped); wetland is scored and reported separately; results
-  overall and north / south of 25.70 deg N, before vs after. Not scored yet.
+  overall and north / south of 25.70 deg N, before vs after. Not scored:
+  dropped on 13 Dec 2026 (see the update below).
 - Wall-level sensitivity (5 Dec 2026; per-station values saved by
   `shore_ground_sensitivity.py`; height of the top above the ground,
   typical; 10th to 90th, at cutoff 0.5 / 1.0 / 1.5 ft, search 100 m):
@@ -6506,6 +6507,20 @@ D-113.
   `score_shore_audit.py`; `whatIfExplain.js` (`groundChip`), `whatIfMap.js`.
   Private files to upload (after the user's OK): `shore_ground.json`,
   `grid.json`.
+- **Update 13 Dec 2026:** D-234 went live with PR #15 (merge `4a030f8`) on
+  13 Dec 2026 without the planned 50-point blind audit. The user decided on
+  13 Dec 2026 not to run the audit, because the seawall and shoreline model
+  will be replaced in the coming weeks by a new model trained on newer data.
+  The audit materials stay in `outputs/benefit/audit_shore_ground/`, and
+  `score_shore_audit.py` now refuses a label file whose point ids do not match
+  the sample exactly (PR #15 review). Also from the review:
+  `shore_ground_sensitivity.py` read NOAA cells with the fixed 1 ft cutoff
+  already applied, so the 0.5 ft run could not recover NOAA cells between
+  0.5 and 1 ft; `sample_noaa()` now takes the cutoff and the sensitivity
+  script reads NOAA without it. The tool's ground values are unchanged; the
+  0.5 ft sensitivity figures above are not rerun and may differ slightly
+  where NOAA supplied the ground. Skipped measuring points are now grey and
+  say "skipped" on hover instead of showing a made-up height.
 
 ### D-235. 3D buildings view in Flood What-If, with Mapbox building heights
 
@@ -6582,10 +6597,10 @@ D-113.
 
 ### D-236. Residents per building from 2020 Census blocks (replaces NSI 2026 population in the What-If tool)
 
-- Date: 6-7 Dec 2026. Status: implemented and validated locally on branch
+- Date: 6-7 Dec 2026. Status: **live since 13 Dec 2026** (PR #15, merge
+  `4a030f8`; tiles uploaded to `admin-data`; Vercel deployed). Built on branch
   `block-population-2020` (worktree `block-pop`, based on `whatif-grid`
-  `2576e5f`); NOT committed, pushed, exported to tiles, uploaded or deployed
-  (waiting for the user's review). Decided by: **core method approved by
+  `2576e5f`). Decided by: **core method approved by
   Prof. Praharaj on 6 Dec 2026** (2020 Census block population counts used as
   published, no scaling to 2025/2026, distributed over each block's
   residential buildings, residents only); implementation refinements by
@@ -6629,7 +6644,10 @@ D-113.
   once, allocated residents only, no NSI fallback; tooltip text as given by
   the user.
 - Scenarios (identical projects): B1 seawall 790 -> 1,063 residents
-  protected (+35%, mostly the once-per-building counting fix); one-home
+  protected (+35%; corrected 13 Dec 2026: +216 to +249 of the +273 comes from
+  the counting rule, which now counts every resident of a protected building
+  instead of only the residents on records whose own damage fell, and +24 to
+  +57 from the 2020 population; see the update below); one-home
   examples E4 2 -> 2.3, E8 4 -> 1.9; area diagnostics single-family +0.1%,
   dense multifamily +28%, commercial -25%, mixed-use +6%, group quarters
   -19%.
@@ -6654,4 +6672,20 @@ D-113.
   placement; vault open question 9 closed: residents only.
 
 - **Update 2026-12-06:** numbered D-236 (first drafted as D-235, which is the 3D buildings view on `main`). What-If tiles and grid regenerated locally after Amey's approval; tiles hold exactly the 2,695,852 allocated residents. Not uploaded, committed or deployed.
-
+- **Update 13 Dec 2026:** live (PR #15, merge `4a030f8`, 915 `what_if/` files
+  uploaded to `admin-data`, Vercel deployed). Correction to the B1
+  explanation: the old rule summed residents over the NSI records whose own
+  damage fell; the new rule (D-218 counting) takes every protected physical
+  building and sums all its residents. It counts nobody twice (NSI splits a
+  building's people across its records, it does not repeat them); it adds
+  residents who were missed. In B1, 15 of the 67 protected buildings are
+  apartment buildings (RES3) whose flats never flood in the model, or flood
+  only in storms the wall does not stop, while a ground-floor record of the
+  same building (14 coded AGR1, 3 commercial) floods and is protected. The old
+  rule counted none of their residents; the new rule counts all of them.
+  Decomposition (same wall, 7 ft): NSI per record 790; NSI per building 1,006
+  (+216); 2020 per record 813.7 (+23.7); 2020 per building 1,063.1. Counting
+  explains +216 (from NSI) to +249 (from 2020) of the +273; population +57 or
+  +24. E4 and E8 are single-record homes, so the change is population only
+  (2 -> 2.29; 4 -> 1.86). Open question for the user: whether residents whose
+  own flats are not protected should count as protected.
